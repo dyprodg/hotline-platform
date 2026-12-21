@@ -1,0 +1,201 @@
+# Baseline: one ordinary week at the customer service of a fictional
+# energy utility. All other scenarios extend this file.
+#
+# Planted patterns that the dashboards should reveal:
+#   - Monday 07:00-07:30: team "bern-a" starts its early shift 30 minutes
+#     late on Mondays, so the service level drops at the morning peak.
+#   - Billing questions are resolved less often and cause repeat contacts.
+#   - Two agents in team "bern-a" need twice as long for after-call work.
+#   - The IVR routes some "moving" calls into the billing queue; agents
+#     there transfer them, which shows as a transfer loop.
+name: normal-week
+description: Ordinary week, Monday to Saturday
+company: Musterwerk Energie AG (fictional)
+org_id: 6c5e2a1b-0f7d-4b2e-9a51-3d8c4e7f9a10
+seed: 20260105
+timezone: Europe/Zurich
+start: "2026-01-05T00:00"
+duration: 168h
+
+hours:
+  monday:    {open: "07:00", close: "19:00"}
+  tuesday:   {open: "07:00", close: "19:00"}
+  wednesday: {open: "07:00", close: "19:00"}
+  thursday:  {open: "07:00", close: "19:00"}
+  friday:    {open: "07:00", close: "19:00"}
+  saturday:  {open: "08:00", close: "13:00"}
+
+demand:
+  daily_volume: 1900
+  weekday_factor: {monday: 1.25, tuesday: 1.05, wednesday: 0.97, thursday: 0.95, friday: 0.9, saturday: 0.1}
+  hourly_profile: {7: 6, 8: 12, 9: 13, 10: 12, 11: 10, 12: 6, 13: 8, 14: 9, 15: 8, 16: 7, 17: 5, 18: 4}
+  daily_noise: 0.05
+  channel_mix: {voice: 0.68, message: 0.22, email: 0.10}
+
+customers:
+  population: 80000
+  business_rate: 0.12
+  languages: {de: 0.78, fr: 0.16, en: 0.06}
+  patience: {voice: 150s, message: 8m}
+  repeat_probability: 0.55
+  repeat_delay_min: 2h
+  repeat_delay_max: 96h
+  survey_rate: 0.3
+
+ivr:
+  flow_id: 3f0c8d2e-6a4b-4f11-8e3d-2b7a9c5d1e04
+  flow_name: Hauptmenue
+  duration: 40s
+
+intents:
+  - id: billing
+    name: Rechnung
+    share: 0.34
+    queue: q-billing
+    talk_time: 5m
+    acw_time: 50s
+    hold_rate: 0.2
+    hold_time: 50s
+    self_service_rate: 0.08
+    resolution: 0.68
+    wrapups:
+      - {code: BILLING_EXPLAINED, resolved: true}
+      - {code: BILLING_CORRECTED, resolved: true}
+      - {code: BILLING_ESCALATED, resolved: false}
+      - {code: BILLING_CALLBACK, resolved: false}
+  - id: moving
+    name: Umzug und Zaehlerstand
+    share: 0.22
+    queue: q-moving
+    talk_time: 4m30s
+    acw_time: 60s
+    hold_rate: 0.1
+    hold_time: 40s
+    self_service_rate: 0.25
+    misroute_rate: 0.12
+    misroute_to: q-billing
+    resolution: 0.86
+    wrapups:
+      - {code: MOVE_REGISTERED, resolved: true}
+      - {code: METER_READING_TAKEN, resolved: true}
+      - {code: MOVE_DOCUMENTS_MISSING, resolved: false}
+  - id: outage
+    name: Stoerung
+    share: 0.08
+    queue: q-outage
+    talk_time: 3m
+    acw_time: 30s
+    hold_rate: 0.05
+    hold_time: 30s
+    self_service_rate: 0.3
+    resolution: 0.8
+    priority: 2
+    wrapups:
+      - {code: OUTAGE_INFORMED, resolved: true}
+      - {code: OUTAGE_TICKET_CREATED, resolved: false}
+  - id: contract
+    name: Vertrag und Tarif
+    share: 0.2
+    queue: q-sales
+    talk_time: 7m
+    acw_time: 70s
+    hold_rate: 0.25
+    hold_time: 60s
+    self_service_rate: 0.03
+    resolution: 0.82
+    wrapups:
+      - {code: TARIFF_CHANGED, resolved: true}
+      - {code: OFFER_SENT, resolved: true}
+      - {code: CONTRACT_CANCELLED, resolved: true}
+      - {code: CONTRACT_FOLLOW_UP, resolved: false}
+  - id: solar
+    name: Solar und E-Mobilitaet
+    share: 0.06
+    queue: q-expert
+    talk_time: 10m
+    acw_time: 2m
+    hold_rate: 0.3
+    hold_time: 90s
+    self_service_rate: 0.0
+    resolution: 0.74
+    wrapups:
+      - {code: ADVICE_GIVEN, resolved: true}
+      - {code: SITE_VISIT_BOOKED, resolved: true}
+      - {code: EXPERT_FOLLOW_UP, resolved: false}
+  - id: general
+    name: Allgemeine Anfrage
+    share: 0.10
+    queue: q-general
+    talk_time: 4m
+    acw_time: 40s
+    hold_rate: 0.1
+    hold_time: 30s
+    self_service_rate: 0.15
+    resolution: 0.85
+    wrapups:
+      - {code: INFO_GIVEN, resolved: true}
+      - {code: FORWARDED_TO_BACKOFFICE, resolved: false}
+
+queues:
+  - {id: q-billing, name: Rechnung,       skill: billing,  service_level: {target: 0.8, threshold: 20s}, overflow: {after: 90s, to: q-general}}
+  - {id: q-moving,  name: Umzug,          skill: moving,   service_level: {target: 0.8, threshold: 20s}, overflow: {after: 90s, to: q-general}}
+  - {id: q-outage,  name: Stoerung,       skill: outage,   service_level: {target: 0.9, threshold: 15s}}
+  - {id: q-sales,   name: Vertrag,        skill: sales,    service_level: {target: 0.8, threshold: 30s}}
+  - {id: q-expert,  name: Fachberatung,   skill: expert,   service_level: {target: 0.7, threshold: 60s}, overflow: {after: 120s, to: q-sales}}
+  - {id: q-general, name: Allgemein,      skill: general,  service_level: {target: 0.8, threshold: 20s}}
+
+teams:
+  - id: bern-a
+    name: Bern A
+    site: Bern
+    size: 15
+    skills: {billing: 3, moving: 3, general: 2, outage: 1}
+    senior_share: 0.4
+    slow_acw_agents: 2
+    slow_acw_factor: 2.0
+    shifts:
+      # Planted pattern: the early shift starts 30 minutes late on Mondays.
+      - {share: 0.45, start: "07:00", end: "16:00", overrides: {monday: {start: "07:30", end: "16:30"}}}
+      - {share: 0.25, start: "07:30", end: "12:00"}
+      - {share: 0.15, start: "10:00", end: "19:00"}
+      - {share: 0.15, start: "15:00", end: "19:00"}
+  - id: bern-b
+    name: Bern B
+    site: Bern
+    size: 11
+    skills: {billing: 2, outage: 3, general: 3}
+    senior_share: 0.5
+    shifts:
+      - share: 0.5
+        start: "07:00"
+        end: "16:00"
+        days: [monday, tuesday, wednesday, thursday, friday, saturday]
+        overrides: {saturday: {start: "08:00", end: "13:00"}}
+      - {share: 0.3, start: "08:00", end: "17:00"}
+      - {share: 0.2, start: "10:00", end: "19:00"}
+  - id: olten-c
+    name: Olten C
+    site: Olten
+    size: 13
+    skills: {sales: 3, moving: 2, general: 2}
+    senior_share: 0.35
+    shifts:
+      - share: 0.4
+        start: "07:30"
+        end: "16:30"
+        days: [monday, tuesday, wednesday, thursday, friday, saturday]
+        overrides: {saturday: {start: "08:00", end: "13:00"}}
+      - {share: 0.25, start: "08:00", end: "12:30"}
+      - {share: 0.35, start: "10:00", end: "19:00"}
+  - id: olten-x
+    name: Olten Fachberatung
+    site: Olten
+    size: 7
+    skills: {expert: 4, sales: 2}
+    senior_share: 0.8
+    shifts:
+      - {share: 0.6, start: "08:00", end: "17:00"}
+      - {share: 0.4, start: "09:00", end: "18:00"}
+
+incidents: []
+absent_agents: 0

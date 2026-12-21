@@ -1,0 +1,114 @@
+# hotline-platform
+
+A contact-center simulator, an event platform and live monitoring, built
+the way a production system would be: small services, contracts, tests,
+pipelines and documentation.
+
+The simulator plays a full customer-service hotline for a fictional energy
+utility, *Musterwerk Energie AG*: customers call, chat and write, an IVR
+sorts them, an ACD routes them to agents with skills, shifts and breaks,
+agents talk, put on hold, transfer and wrap up, and customers come back when
+their problem was not solved. Every step is emitted as an event in the format
+that **Genesys Cloud** delivers to **Amazon EventBridge**.
+
+> All data is synthetic. Genesys offers no free sandbox, so this project
+> reproduces the event boundary from public documentation instead of
+> connecting to a real org. See [ADR 0001](docs/adr/0001-simulate-genesys-at-the-event-boundary.md).
+
+## What it shows
+
+```mermaid
+flowchart LR
+  subgraph sim["1 · The hotline (Go, Kubernetes)"]
+    callers[Callers] --> ivr[IVR] --> acd[ACD routing] --> agents[Agents]
+    agents --> quality[Quality]
+  end
+  sim -->|Genesys events| eb[(EventBridge)]
+  eb -->|rule 1| sqs[SQS] --> lake[(S3 data lake)] --> bi[Report in the browser]
+  eb -->|rule 2| kin[Kinesis] --> live[Live service] --> wall[Wallboard · Grafana · Alerts]
+```
+
+| Stage | Status |
+| --- | --- |
+| Simulation core, event contract, KPIs, CLI, CI | in review (pull request #1) |
+| Microservices on Kubernetes (k3d), NATS, Helm, Terraform, Argo CD | next |
+| AWS event platform in an emulator, data lake, browser report | planned |
+| Live monitoring on the stream, wallboard, alerting | planned |
+| Secrets via Sealed Secrets, rotation without downtime | planned, see [ADR 0004](docs/adr/0004-secrets.md) |
+| Deployment to the server, release and rollback | planned |
+| Front end tests, login, access management | planned |
+
+The full checklist with the test for each item is in [docs/roadmap.md](docs/roadmap.md).
+
+## Quick start
+
+Requires Go 1.27 (the toolchain is pinned in `go.mod`, so any recent `go`
+downloads the right one).
+
+```sh
+make build
+./bin/hotline-sim run -scenario scenarios/normal-week.yaml -out week.ndjson
+./bin/hotline-sim check -in week.ndjson
+```
+
+`run` prints a KPI report at the end:
+
+```
+      queue  offered  answered     SL  abandon  ASA     AHT  transfers  overflow
+  q-billing     3614      3455  93.2%     1.5%   3s   5m57s        120       106
+   q-expert      663       486  81.5%    13.7%   7s  11m18s          0       100
+  q-general     1050      1015  87.0%     3.3%  51s   4m50s          5         0
+   q-moving     1916      1842  92.6%     1.1%   4s   5m36s          0        53
+   q-outage      720       716  91.8%     0.6%   4s   3m25s          0         0
+    q-sales     2167      2022  82.9%     6.7%  14s    8m8s          0         0
+      total    10130      9536  89.4%     3.4%  11s   6m19s        125       259
+```
+
+A week is about 124,000 events and runs in under two seconds. `-speed 60`
+plays it in real time at 60x, for live demos.
+
+## Scenarios
+
+| File | Story |
+| --- | --- |
+| [`normal-week.yaml`](scenarios/normal-week.yaml) | An ordinary week, Monday to Saturday, with planted patterns |
+| [`outage.yaml`](scenarios/outage.yaml) | A grid outage on Monday 10:15; outage calls rise twelvefold for two hours |
+| [`billing-run.yaml`](scenarios/billing-run.yaml) | Two weeks; the annual bills go out and billing questions double |
+| [`understaffed.yaml`](scenarios/understaffed.yaml) | The ordinary week with three agents absent |
+
+The ordinary week hides patterns a good dashboard must reveal: a shift that
+starts 30 minutes late on Mondays, an intent with poor first-contact
+resolution, two agents with slow after-call work, and an IVR branch that
+misroutes callers into the wrong queue. Tests make sure these patterns stay
+visible. See [docs/scenarios.md](docs/scenarios.md).
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `cmd/hotline-sim` | Command-line entry point |
+| `internal/scenario` | Scenario format, loading with `extends`, validation |
+| `internal/sim` | Discrete-event engine and the contact-center model |
+| `internal/domain` | Vendor-neutral event model |
+| `internal/genesys` | Mapping to the Genesys EventBridge format, JSON Schema contract |
+| `internal/kpi` | Service level, abandon rate, AHT, occupancy, Erlang C |
+| `scenarios/` | Scenario files |
+| `docs/` | Architecture, event contract, decisions |
+
+## Quality gates
+
+Every pull request runs lint (golangci-lint), unit tests with the race
+detector, contract tests that validate every emitted event against the JSON
+Schema, plausibility tests that keep the simulated KPIs realistic, all
+scenarios end to end, `govulncheck`, a secret scan, CodeQL and a container
+build with smoke test. Actions are pinned to commit SHAs and updated by
+Dependabot. Details in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Documentation
+
+- [Roadmap and status](docs/roadmap.md): what is done, what is open, how each part is tested
+- [Architecture](docs/architecture.md)
+- [Event contract](docs/events.md)
+- [Scenarios and planted patterns](docs/scenarios.md)
+- [Decisions (ADRs)](docs/adr/)
+- [Security policy](SECURITY.md)
