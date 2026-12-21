@@ -16,7 +16,7 @@ import (
 func main() {
 	os.Exit(platform.Main("kpi-service", func(d platform.Deps) (func(context.Context) error, error) {
 		cfg := kpiservice.FromEnv(d.Config)
-		nc, js, err := bus.Connect(bus.OptionsFromEnv(d.Config, "kpi-service"))
+		nc, js, err := bus.Connect(bus.OptionsFromEnv(d.Config, "kpi-service", d.Log))
 		if err != nil {
 			return nil, err
 		}

@@ -2,6 +2,7 @@ package sim
 
 import (
 	"container/heap"
+	"sync/atomic"
 	"time"
 )
 
@@ -11,7 +12,7 @@ type Engine struct {
 	now   time.Time
 	seq   uint64
 	queue eventQueue
-	halt  bool
+	halt  atomic.Bool // set from another goroutine on shutdown
 	// BeforeStep, if set, is called with the time of the next callback
 	// before the clock advances. The real-time pacer uses it to sleep.
 	BeforeStep func(next time.Time)
@@ -35,8 +36,9 @@ func (e *Engine) At(t time.Time, fn func()) {
 // After schedules fn after d.
 func (e *Engine) After(d time.Duration, fn func()) { e.At(e.now.Add(d), fn) }
 
-// Stop makes Run return before the next callback.
-func (e *Engine) Stop() { e.halt = true }
+// Stop makes Run return before the next callback. Safe to call from any
+// goroutine.
+func (e *Engine) Stop() { e.halt.Store(true) }
 
 // Pending returns the number of scheduled callbacks.
 func (e *Engine) Pending() int { return e.queue.Len() }
@@ -45,7 +47,7 @@ func (e *Engine) Pending() int { return e.queue.Len() }
 // after until. It returns the number of callbacks executed.
 func (e *Engine) Run(until time.Time) int {
 	n := 0
-	for e.queue.Len() > 0 && !e.halt {
+	for e.queue.Len() > 0 && !e.halt.Load() {
 		next := e.queue[0]
 		if next.at.After(until) {
 			break

@@ -47,9 +47,11 @@ Legend: ✅ done · 🔨 in progress · ⬜ open
 
 | Item | Status | How it will be tested |
 | --- | --- | --- |
-| GitHub secrets as the only source, sealed for the cluster | ⬜ | gitleaks finds nothing; sealed files decrypt only in the cluster |
-| Rotation: swap secret, redeploy, nothing breaks | ⬜ | Automated rotation drill: traffic runs while a secret is swapped; zero failed requests allowed |
-| AWS access through OIDC, no stored keys | ⬜ | CI job assumes the role without any AWS secret |
+| NATS authentication: one key pair per service, least privilege | 🔨 branch `feat/stage4-secrets`; off on the server until bootstrapped | `TestLeastPrivilege` against the permissions file the chart ships; the k3d job runs with authentication on and requires unknown and missing keys to be rejected |
+| GitHub secrets as the only source, sealed for the cluster | 🔨 branch `feat/stage4-secrets`; waits for the owner's [bootstrap](../deploy/orion/README.md#secrets) | `TestSealSecretsRotation` seals and decrypts with a throwaway key; the k3d job lets the real controller decrypt; gitleaks finds nothing |
+| Rotation: swap secret, redeploy, nothing breaks | 🔨 branch `feat/stage4-secrets` | `TestCredentialRotation` swaps every key while events flow: none lost, none twice, old keys rejected. The k3d job does the same through sealed secrets with zero failed API requests and without a NATS restart |
+| Rotation on the server | ⬜ after the bootstrap | One rotation through the workflow; Argo CD stays `Healthy`, the API answers throughout |
+| AWS access through OIDC, no stored keys | 🔨 Terraform module on branch `feat/stage4-secrets`, never applied; ⬜ needs an AWS account | Now: `terraform validate` and `terraform test` with a mocked provider. Then: CI job assumes the role without any AWS secret |
 
 ## Stage 5: Front end and analytics
 

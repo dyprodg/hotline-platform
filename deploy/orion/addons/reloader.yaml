@@ -1,0 +1,101 @@
+# Stakater Reloader, optional: restarts deployments whose Secret changed.
+# Reduced from the project's own manifest and limited to the namespace
+# "hotline". The "annotations" strategy only sets a pod template annotation,
+# which Argo CD does not treat as drift. __IMAGE__ is filled in by addons.sh.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: hotline
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: reloader
+  namespace: hotline
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: reloader
+  namespace: hotline
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [list, get, watch]
+  - apiGroups: [""]
+    # It publishes its version in a ConfigMap.
+    resources: [configmaps]
+    verbs: [list, get, watch, create, update]
+  - apiGroups: [apps]
+    resources: [deployments, daemonsets, statefulsets]
+    verbs: [list, get, update, patch]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: reloader
+  namespace: hotline
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: reloader
+subjects:
+  - kind: ServiceAccount
+    name: reloader
+    namespace: hotline
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reloader
+  namespace: hotline
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: reloader
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: reloader
+    spec:
+      serviceAccountName: reloader
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: reloader
+          image: __IMAGE__
+          # Built on this machine and imported into the cluster, never pulled.
+          imagePullPolicy: Never
+          args:
+            - --reload-strategy=annotations
+            - --resources-to-ignore=configmaps
+            - --ignored-workload-types=jobs,cronjobs
+          env:
+            - name: KUBERNETES_NAMESPACE
+              valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+            - name: RELOADER_NAMESPACE
+              valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+            - {name: RELOADER_DEPLOYMENT_NAME, value: reloader}
+            - {name: GOMEMLIMIT, value: 96MiB}
+          ports:
+            - {name: http, containerPort: 9090}
+          readinessProbe:
+            httpGet: {path: /metrics, port: http}
+          livenessProbe:
+            httpGet: {path: /live, port: http}
+            initialDelaySeconds: 10
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]

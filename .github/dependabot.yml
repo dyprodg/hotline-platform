@@ -11,10 +11,10 @@ updates:
     groups:
       actions: {patterns: ["*"]}
   - package-ecosystem: docker
-    directory: /
+    directories: [/, /deploy/orion/addons]
     schedule: {interval: weekly}
   - package-ecosystem: terraform
-    directory: /infra/terraform/envs/local
+    directories: [/infra/terraform/envs/local, /infra/terraform/modules/github-oidc]
     schedule: {interval: weekly}
   - package-ecosystem: docker-compose
     directory: /

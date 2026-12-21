@@ -14,7 +14,7 @@ import (
 func main() {
 	os.Exit(platform.Main("event-gateway", func(d platform.Deps) (func(context.Context) error, error) {
 		cfg := gateway.FromEnv(d.Config)
-		nc, js, err := bus.Connect(bus.OptionsFromEnv(d.Config, "event-gateway"))
+		nc, js, err := bus.Connect(bus.OptionsFromEnv(d.Config, "event-gateway", d.Log))
 		if err != nil {
 			return nil, err
 		}

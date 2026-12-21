@@ -58,6 +58,73 @@ securityContext:
   value: ":8081"
 {{- end }}
 
+{{/*
+Public NATS keys per service as YAML, current key first. Values win over the
+file scripts/seal-secrets.sh writes next to the sealed seeds.
+*/}}
+{{- define "hp.natsPublicKeys" -}}
+{{- $auth := .Values.nats.auth -}}
+{{- $keys := $auth.publicKeys -}}
+{{- if and (not $keys) $auth.sealedDir -}}
+{{- $keys = .Files.Get (printf "%s/nats-public-keys.yaml" $auth.sealedDir) | fromYaml -}}
+{{- end -}}
+{{- range $service := list "simulator" "event-gateway" "kpi-service" -}}
+{{- if not (get $keys $service) -}}
+{{- fail (printf "nats.auth is enabled but there is no public key for %s; run the 'Roll out secrets' workflow first (deploy/orion/README.md)" $service) -}}
+{{- end -}}
+{{- range get $keys $service -}}
+{{- if not (regexMatch "^U[A-Z2-7]{55}$" .) -}}
+{{- fail (printf "nats.auth: a key of %s is not a public user key" $service) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- toYaml $keys -}}
+{{- end }}
+
+{{/*
+What a NATS client needs to authenticate. The seed is a mounted file, never an
+environment variable. The public key makes a pod wait for the matching seed,
+and changing it rolls the deployment. Usage: (list $ "simulator")
+*/}}
+{{- define "hp.natsAuthEnv" -}}
+{{- $root := index . 0 -}}
+{{- if $root.Values.nats.auth.enabled }}
+- name: NATS_NKEY_SEED_FILE
+  value: /etc/hotline/nats/seed
+- name: NATS_NKEY_PUBLIC
+  value: {{ index (get (include "hp.natsPublicKeys" $root | fromYaml) (index . 1)) 0 }}
+{{- end }}
+{{- end }}
+
+{{- define "hp.natsAuthMount" -}}
+{{- if .Values.nats.auth.enabled }}
+volumeMounts:
+  - {name: nats-seed, mountPath: /etc/hotline/nats, readOnly: true}
+{{- end }}
+{{- end }}
+
+{{- define "hp.natsAuthVolume" -}}
+{{- $root := index . 0 -}}
+{{- if $root.Values.nats.auth.enabled }}
+volumes:
+  - name: nats-seed
+    secret:
+      secretName: {{ $root.Values.nats.auth.secretPrefix }}{{ index . 1 }}
+      defaultMode: 0440
+      items:
+        - {key: seed, path: seed}
+{{- end }}
+{{- end }}
+
+{{/* Stakater Reloader, where installed, restarts the deployment when the Secret changes. */}}
+{{- define "hp.natsAuthAnnotations" -}}
+{{- $root := index . 0 -}}
+{{- if $root.Values.nats.auth.enabled }}
+annotations:
+  secret.reloader.stakater.com/reload: {{ $root.Values.nats.auth.secretPrefix }}{{ index . 1 }}
+{{- end }}
+{{- end }}
+
 {{/* Probes on the ops port. */}}
 {{- define "hp.probes" -}}
 startupProbe:

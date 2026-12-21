@@ -5,6 +5,7 @@ metadata:
   labels:
     {{- include "hp.labels" . | nindent 4 }}
     {{- include "hp.selector" (list . "event-gateway") | nindent 4 }}
+  {{- include "hp.natsAuthAnnotations" (list . "event-gateway") | indent 2 }}
 spec:
   replicas: {{ .Values.eventGateway.replicas }}
   progressDeadlineSeconds: {{ .Values.rollout.progressDeadlineSeconds }}
@@ -29,9 +30,12 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
             {{- include "hp.commonEnv" . | nindent 12 }}
+            {{- include "hp.natsAuthEnv" (list . "event-gateway") | indent 12 }}
           ports:
             - {name: ops, containerPort: 8081}
           {{- include "hp.containerSecurity" . | nindent 10 }}
           resources:
             {{- toYaml .Values.eventGateway.resources | nindent 12 }}
           {{- include "hp.probes" . | nindent 10 }}
+          {{- include "hp.natsAuthMount" . | indent 10 }}
+      {{- include "hp.natsAuthVolume" (list . "event-gateway") | indent 6 }}
