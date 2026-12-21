@@ -66,27 +66,53 @@ simulator with a real Genesys org changes the source and nothing else.
 Every random draw comes from one seeded generator, so a scenario and seed
 always produce the identical event stream. Tests rely on that.
 
-## Target architecture
+## Services (stage 2)
 
-The next stages split the core into services. The same Go packages power
-three build targets: a single binary for fast tests (today), microservices
-for the cluster, and a WebAssembly build that runs the simulation in the
-visitor's browser on the project website.
+The model runs as one service, the stand-in for Genesys Cloud. The platform
+behind it is split along the event flow
+([ADR 0005](adr/0005-service-boundaries.md)).
 
-| Service | Role |
-| --- | --- |
-| scenario-control | Loads scenarios, starts and stops runs, sets the speed |
-| caller-generator | Arrivals and customers |
-| ivr | Voice menu |
-| router | Queues, priorities, overflow |
-| agents | Shifts, breaks, handling |
-| quality | Resolution, surveys, repeat contacts |
-| event-edge | Genesys mapping, schema check, publishing to EventBridge |
-| ingest | SQS consumer, deduplication, raw storage |
-| analytics | Builds contacts and interval tables (Parquet) |
-| live | Reads Kinesis, keeps current state, feeds wallboard and alerts |
+```mermaid
+flowchart LR
+  sim[simulator] -->|genesys.*| g[(GENESYS stream)]
+  g --> gw[event-gateway]
+  gw -->|platform.events.*| p[(PLATFORM stream)]
+  gw -->|contract violations| dl[(platform.deadletter.genesys)]
+  p --> kpi[kpi-service]
+  kpi -->|gRPC KPIService| wb[wallboard-api]
+  wb -->|JSON + server-sent events| browser[Browser]
+  kpi -->|/metrics| prom[Prometheus]
+```
 
-Internal traffic uses gRPC for requests and NATS JetStream for events. The
-cluster runs in k3d, locally and on the demo server, deployed by Argo CD
-from this repository. Terraform builds the AWS resources against an
-emulator locally and against real AWS where it is free.
+| Service | Reads | Writes | Restart behaviour |
+| --- | --- | --- | --- |
+| simulator | scenario file | GENESYS | Replays silently up to the newest event in the stream, then publishes; message ids make retries safe |
+| event-gateway | GENESYS (durable consumer) | PLATFORM | Continues from its acknowledged position |
+| kpi-service | PLATFORM (ordered replay) | gRPC, metrics | Rebuilds all figures from the stream, ready once caught up |
+| wallboard-api | kpi-service watch | HTTP | Reconnects with backoff, serves the last snapshot meanwhile |
+
+Every service exposes `/healthz`, `/readyz` and `/metrics` on port 8081,
+logs JSON, reads its configuration from the environment and reports all
+configuration errors at once. The gRPC contract is in
+[`proto/hotline/kpi/v1/kpi.proto`](../proto/hotline/kpi/v1/kpi.proto),
+linted with buf; generated code is checked in CI.
+
+### Running it
+
+| Where | How | Tested by |
+| --- | --- | --- |
+| One process | `go test ./internal/app` with an in-process NATS server | Integration test |
+| Docker Compose | `make images up` | `scripts/smoke-compose.sh` in CI |
+| Kubernetes | Helm chart in `deploy/helm/hotline-platform` | `scripts/e2e-k3d.sh` in CI, in a fresh k3d cluster |
+
+The chart runs every pod as non-root with a read-only root file system, no
+capabilities and the default seccomp profile. Network policies deny all
+ingress by default and open only the paths in the diagram; the end-to-end
+test checks that a pod without the client label cannot reach NATS.
+
+## Next
+
+Terraform builds the AWS side (EventBridge, SQS, S3) against an emulator
+locally and against real AWS where it is free. Argo CD deploys the chart
+from this repository to the demo server. The status of each item is in
+[roadmap.md](roadmap.md).

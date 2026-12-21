@@ -18,14 +18,17 @@ Legend: ✅ done · 🔨 in progress · ⬜ open
 | CI pipeline (lint, race tests, scenarios, govulncheck, gitleaks, CodeQL) | 🔨 PR open | Runs on every push and pull request |
 | Repository protection (protected `main`, secret scanning, Dependabot, read-only Actions token) | ⬜ script ready | `scripts/repo-settings.sh`, must run once with an admin login |
 
-## Stage 2: Services on Kubernetes
+## Stage 2: Services on Kubernetes (pull request #2)
 
-| Item | Status | How it will be tested |
+| Item | Status | How it is tested |
 | --- | --- | --- |
-| Split into services (generator, router, agent desktop, event gateway, KPI service) with gRPC and NATS | ⬜ | Unit tests per service; contract tests on gRPC and NATS messages |
-| Helm charts and k3d cluster | ⬜ | `helm lint`, kubeconform; CI starts a k3d cluster and runs an end-to-end test through all services |
-| Container images published to GHCR, signed, with SBOM | ⬜ | Signature verified before deploy |
-| Terraform for local AWS emulator (EventBridge, SQS, S3) | ⬜ | `terraform validate`, tflint; CI applies against the emulator and checks events arrive in SQS |
+| Services: simulator, event gateway, KPI service (gRPC), wallboard API, over NATS JetStream ([ADR 0005](adr/0005-service-boundaries.md)) | 🔨 PR open | Integration test of the whole chain against a real NATS server: every event arrives, restart without duplicates, broken event dead-lettered, figures equal a direct computation, JSON and SSE served |
+| Live figures (waiting contacts, agent states, today, current interval) | 🔨 PR open | A simulated day checked hour by hour; live figures equal the batch aggregator |
+| One container image per service, Docker Compose | 🔨 PR open | CI starts the real images, plays a scenario and requires every event at the public API |
+| Helm chart: restricted pods, default-deny network policies, disruption budgets | 🔨 PR open | helm lint, kubeconform; CI installs it in a fresh k3d cluster, follows every event to the API, probes the network policies, restarts the KPI service |
+| gRPC contract | 🔨 PR open | buf lint; CI fails if generated code is out of date |
+| Images published to GHCR, signed, with SBOM | ⬜ | Signature verified before deploy |
+| Terraform for the AWS side against an emulator (EventBridge, SQS, S3) | ⬜ | `terraform validate`, tflint; CI applies against the emulator and checks events arrive in SQS |
 
 ## Stage 3: Deployment to the server
 

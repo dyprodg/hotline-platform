@@ -1,0 +1,34 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-event-gateway
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+    {{- include "hp.selector" (list . "event-gateway") | nindent 4 }}
+spec:
+  replicas: {{ .Values.eventGateway.replicas }}
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels:
+      {{- include "hp.selector" (list . "event-gateway") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "hp.labels" . | nindent 8 }}
+        {{- include "hp.selector" (list . "event-gateway") | nindent 8 }}
+        hotline/nats-client: "true"
+    spec:
+      {{- include "hp.podSecurity" . | nindent 6 }}
+      containers:
+        - name: event-gateway
+          image: {{ include "hp.image" (list . "event-gateway") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            {{- include "hp.commonEnv" . | nindent 12 }}
+          ports:
+            - {name: ops, containerPort: 8081}
+          {{- include "hp.containerSecurity" . | nindent 10 }}
+          resources:
+            {{- toYaml .Values.eventGateway.resources | nindent 12 }}
+          {{- include "hp.probes" . | nindent 10 }}

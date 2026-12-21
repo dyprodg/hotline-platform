@@ -1,0 +1,88 @@
+syntax = "proto3";
+
+package hotline.kpi.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/dyprodg/hotline-platform/gen/hotline/kpi/v1;kpiv1";
+
+// KPIService serves live contact-center figures computed from the event
+// stream. Figures for "today" cover the current day in the hotline's time
+// zone, as seen from the newest event.
+service KPIService {
+  // GetSnapshot returns the current figures.
+  rpc GetSnapshot(GetSnapshotRequest) returns (GetSnapshotResponse);
+  // WatchSnapshots sends a snapshot whenever the figures change, at most
+  // once per min_interval.
+  rpc WatchSnapshots(WatchSnapshotsRequest) returns (stream WatchSnapshotsResponse);
+}
+
+message GetSnapshotRequest {}
+
+message GetSnapshotResponse {
+  Snapshot snapshot = 1;
+}
+
+message WatchSnapshotsRequest {
+  // Minimum time between two snapshots in milliseconds. Values below 250
+  // are raised to 250.
+  int64 min_interval_ms = 1;
+}
+
+message WatchSnapshotsResponse {
+  Snapshot snapshot = 1;
+}
+
+message Snapshot {
+  // Simulated time of the newest event the figures include.
+  google.protobuf.Timestamp as_of = 1;
+  // Number of events consumed since the service started.
+  int64 events = 2;
+  repeated QueueSnapshot queues = 3;
+  AgentSummary agents = 4;
+  DayTotals today = 5;
+}
+
+message QueueSnapshot {
+  string queue_id = 1;
+  // Contacts waiting right now.
+  int32 waiting = 2;
+  // Wait time of the longest waiting contact, in milliseconds.
+  int64 longest_wait_ms = 3;
+  // Figures for today.
+  QueueTotals today = 4;
+  // Figures for the current 15-minute interval.
+  QueueTotals interval = 5;
+}
+
+message QueueTotals {
+  int32 offered = 1;
+  int32 answered = 2;
+  int32 abandoned = 3;
+  int32 handled = 4;
+  int32 transfers = 5;
+  // Share of contacts answered within the queue's threshold, 0 to 1.
+  double service_level = 6;
+  double abandon_rate = 7;
+  int64 asa_ms = 8;
+  int64 aht_ms = 9;
+}
+
+message AgentSummary {
+  int32 logged_in = 1;
+  int32 idle = 2;
+  int32 interacting = 3;
+  // Logged in but not on queue.
+  int32 off_queue = 4;
+  int32 on_break = 5;
+  int32 meal = 6;
+  // Share of on-queue time spent interacting today, 0 to 1.
+  double occupancy_today = 7;
+}
+
+message DayTotals {
+  QueueTotals all_queues = 1;
+  int32 contacts_closed = 2;
+  double first_contact_resolution = 3;
+  double csat_average = 4;
+}

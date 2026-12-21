@@ -1,0 +1,59 @@
+# The whole platform on one machine, for development and the CI smoke test.
+#
+#   docker buildx bake --load && docker compose up
+#
+# Then open http://localhost:8080/api/v1/snapshot. With the defaults the
+# simulator plays the current week in step with the clock; set
+# FOLLOW_CLOCK=false and SPEED=600 to watch a week in about 17 minutes.
+
+x-service: &service
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  environment: &env
+    NATS_URL: nats://nats:4222
+    SCENARIO: /scenarios/${SCENARIO:-normal-week}.yaml
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+  depends_on:
+    nats:
+      condition: service_healthy
+
+services:
+  nats:
+    image: nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523
+    command: ["--jetstream", "--store_dir", "/data", "--http_port", "8222"]
+    volumes: [nats-data:/data]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O-", "http://localhost:8222/healthz?js-enabled-only=true"]
+      interval: 2s
+      retries: 30
+
+  simulator:
+    <<: *service
+    image: ${REGISTRY:-ghcr.io/dyprodg/hotline-platform}/simulator:${VERSION:-dev}
+    environment:
+      <<: *env
+      FOLLOW_CLOCK: ${FOLLOW_CLOCK:-true}
+      SPEED: ${SPEED:-1}
+      LOOP: ${LOOP:-true}
+
+  event-gateway:
+    <<: *service
+    image: ${REGISTRY:-ghcr.io/dyprodg/hotline-platform}/event-gateway:${VERSION:-dev}
+
+  kpi-service:
+    <<: *service
+    image: ${REGISTRY:-ghcr.io/dyprodg/hotline-platform}/kpi-service:${VERSION:-dev}
+
+  wallboard-api:
+    <<: *service
+    image: ${REGISTRY:-ghcr.io/dyprodg/hotline-platform}/wallboard-api:${VERSION:-dev}
+    environment:
+      KPI_ADDR: kpi-service:9090
+      ALLOWED_ORIGINS: http://localhost:3000
+    depends_on: [kpi-service]
+    ports: ["127.0.0.1:8080:8080"]
+
+volumes:
+  nats-data:

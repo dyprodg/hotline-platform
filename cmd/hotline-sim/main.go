@@ -141,7 +141,7 @@ func cmdRun(ctx context.Context, args []string, stdout, stderr io.Writer, log *s
 			return err
 		}
 	}
-	attachPacer(ctx, s.Engine(), *speed)
+	sim.Pace(ctx, s.Engine(), sc.StartTime(), time.Now(), *speed)
 	go func() {
 		<-ctx.Done()
 		s.Engine().Stop()
@@ -165,25 +165,6 @@ func cmdRun(ctx context.Context, args []string, stdout, stderr io.Writer, log *s
 		return agg.WriteReport(stderr)
 	}
 	return nil
-}
-
-// attachPacer slows the engine down to speed times real time.
-func attachPacer(ctx context.Context, e *sim.Engine, speed float64) {
-	if speed <= 0 {
-		return
-	}
-	wallStart, simStart := time.Now(), e.Now()
-	e.BeforeStep = func(next time.Time) {
-		due := wallStart.Add(time.Duration(float64(next.Sub(simStart)) / speed))
-		if d := time.Until(due); d > 0 {
-			t := time.NewTimer(d)
-			defer t.Stop()
-			select {
-			case <-t.C:
-			case <-ctx.Done():
-			}
-		}
-	}
 }
 
 func cmdCheck(args []string, stdout, stderr io.Writer) error {

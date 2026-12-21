@@ -99,6 +99,7 @@ func (a AgentStats) Occupancy() float64 {
 
 // Outcome describes how one contact ended, from its attributes.
 type Outcome struct {
+	At          time.Time
 	Intent      string
 	Resolved    bool
 	SelfService bool
@@ -205,6 +206,7 @@ func (a *Aggregator) Add(env genesys.Envelope) {
 		get := attributeGetter(b["attributes"])
 		csat, _ := strconv.Atoi(get("csat"))
 		a.Outcomes = append(a.Outcomes, Outcome{
+			At:          t,
 			Intent:      get("intent"),
 			Resolved:    get("resolved") == "true",
 			SelfService: get("selfService") == "true",
@@ -329,4 +331,42 @@ func ratio(a, b float64) float64 {
 		return 0
 	}
 	return a / b
+}
+
+// OutcomeSummary condenses contact outcomes.
+type OutcomeSummary struct {
+	Contacts    int
+	FCR         float64 // resolved share of contacts handled by an agent
+	RepeatShare float64
+	CSAT        float64 // average score of answered surveys
+	Surveys     int
+}
+
+// Summarize condenses outcomes, optionally filtered.
+func Summarize(outcomes []Outcome, keep func(Outcome) bool) OutcomeSummary {
+	var out OutcomeSummary
+	var handled, resolved, repeats, csat int
+	for _, o := range outcomes {
+		if keep != nil && !keep(o) {
+			continue
+		}
+		out.Contacts++
+		if o.Repeat {
+			repeats++
+		}
+		if o.CSAT > 0 {
+			out.Surveys++
+			csat += o.CSAT
+		}
+		if !o.Abandoned && !o.SelfService {
+			handled++
+			if o.Resolved {
+				resolved++
+			}
+		}
+	}
+	out.FCR = ratio(float64(resolved), float64(handled))
+	out.RepeatShare = ratio(float64(repeats), float64(out.Contacts))
+	out.CSAT = ratio(float64(csat), float64(out.Surveys))
+	return out
 }

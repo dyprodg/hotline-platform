@@ -1,0 +1,17 @@
+# Keep at least one replica of the read path during node drains.
+{{- range $name, $replicas := dict "kpi-service" .Values.kpiService.replicas "wallboard-api" .Values.wallboardApi.replicas }}
+{{- if gt (int $replicas) 1 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $.Release.Name }}-{{ $name }}
+  labels:
+    {{- include "hp.labels" $ | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "hp.selector" (list $ $name) | nindent 6 }}
+{{- end }}
+{{- end }}

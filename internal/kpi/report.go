@@ -26,24 +26,8 @@ func (a *Aggregator) WriteReport(w io.Writer) error {
 		return err
 	}
 
-	var handled, resolved, repeats, surveys, csat int
-	for _, o := range a.Outcomes {
-		if o.Repeat {
-			repeats++
-		}
-		if o.CSAT > 0 {
-			surveys++
-			csat += o.CSAT
-		}
-		if !o.Abandoned && !o.SelfService {
-			handled++
-			if o.Resolved {
-				resolved++
-			}
-		}
-	}
+	o := Summarize(a.Outcomes, nil)
 	_, err := fmt.Fprintf(w, "\noccupancy %.1f%%  first-contact resolution %.1f%%  repeat contacts %.1f%%  CSAT %.2f (%d surveys)\n",
-		100*a.AgentTotals(nil).Occupancy(), 100*ratio(float64(resolved), float64(handled)),
-		100*ratio(float64(repeats), float64(len(a.Outcomes))), ratio(float64(csat), float64(surveys)), surveys)
+		100*a.AgentTotals(nil).Occupancy(), 100*o.FCR, 100*o.RepeatShare, o.CSAT, o.Surveys)
 	return err
 }

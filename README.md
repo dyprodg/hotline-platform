@@ -31,7 +31,8 @@ flowchart LR
 | Stage | Status |
 | --- | --- |
 | Simulation core, event contract, KPIs, CLI, CI | in review (pull request #1) |
-| Microservices on Kubernetes (k3d), NATS, Helm, Terraform, Argo CD | next |
+| Services with NATS and gRPC, Helm chart, k3d end-to-end test | in review (pull request #2) |
+| Terraform against an AWS emulator, Argo CD | next |
 | AWS event platform in an emulator, data lake, browser report | planned |
 | Live monitoring on the stream, wallboard, alerting | planned |
 | Secrets via Sealed Secrets, rotation without downtime | planned, see [ADR 0004](docs/adr/0004-secrets.md) |
@@ -67,6 +68,21 @@ make build
 A week is about 124,000 events and runs in under two seconds. `-speed 60`
 plays it in real time at 60x, for live demos.
 
+### The whole platform
+
+Requires Docker. Builds one image per service and starts NATS, the
+simulator, the event gateway, the KPI service and the wallboard API:
+
+```sh
+make images up
+curl -s localhost:8080/api/v1/snapshot | jq '{asOf, events, agents}'
+curl -sN localhost:8080/api/v1/stream     # live updates as server-sent events
+make down
+```
+
+By default the simulator plays the current week in step with the clock.
+`FOLLOW_CLOCK=false SPEED=600 make up` plays a week in about 17 minutes.
+
 ## Scenarios
 
 | File | Story |
@@ -87,6 +103,13 @@ visible. See [docs/scenarios.md](docs/scenarios.md).
 | Path | Contents |
 | --- | --- |
 | `cmd/hotline-sim` | Command-line entry point |
+| `cmd/simulator`, `cmd/event-gateway`, `cmd/kpi-service`, `cmd/wallboard-api` | Service entry points |
+| `internal/app` | The services, plus the integration test of the whole chain |
+| `internal/bus` | NATS JetStream streams and subjects |
+| `internal/platform` | Logging, configuration, health, readiness, metrics |
+| `proto/`, `gen/` | gRPC contract and generated code |
+| `deploy/helm/` | Helm chart |
+| `scripts/` | Smoke and end-to-end tests, repository settings |
 | `internal/scenario` | Scenario format, loading with `extends`, validation |
 | `internal/sim` | Discrete-event engine and the contact-center model |
 | `internal/domain` | Vendor-neutral event model |

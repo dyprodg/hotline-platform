@@ -1,0 +1,10 @@
+apiVersion: v2
+name: hotline-platform
+description: Simulated contact center with an event platform behind it (simulator, event gateway, KPI service, wallboard API, NATS JetStream)
+type: application
+version: 0.1.0
+appVersion: "dev"
+home: https://github.com/dyprodg/hotline-platform
+sources:
+  - https://github.com/dyprodg/hotline-platform
+kubeVersion: ">=1.30.0-0"
