@@ -3,7 +3,8 @@
 #
 #   docker build --build-arg SERVICE=kpi-service -t kpi-service .
 #
-# docker-bake.hcl builds all of them in one go.
+# docker-bake.hcl builds all of them in one go. The wallboard-api image is the
+# stage of that name: the same binary plus the built front end in /web.
 
 # Build stage: static binary, no cgo, reproducible flags.
 FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
@@ -18,8 +19,23 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     -ldflags="-s -w -X main.version=${VERSION} -X github.com/dyprodg/hotline-platform/internal/platform.Version=${VERSION}" \
     -o /out/app ./cmd/${SERVICE}
 
+# The front end needs hotline-sim for its sample report.
+FROM build AS sim
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/hotline-sim ./cmd/hotline-sim
+
+# Front end: static files only, nothing of Node reaches a runtime image.
+FROM node:24.24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS web
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts --no-audit --no-fund
+COPY web/ ./
+COPY scenarios /src/scenarios
+COPY --from=sim /out/hotline-sim /usr/local/bin/hotline-sim
+RUN HOTLINE_SIM=/usr/local/bin/hotline-sim npm run build
+
 # Runtime stage: distroless, no shell, non-root, pinned by digest.
-FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS service
 ARG SERVICE=hotline-sim
 LABEL org.opencontainers.image.source="https://github.com/dyprodg/hotline-platform" \
       org.opencontainers.image.title="${SERVICE}" \
@@ -28,3 +44,10 @@ COPY --from=build /out/app /app
 COPY scenarios /scenarios
 USER nonroot:nonroot
 ENTRYPOINT ["/app"]
+
+# wallboard-api serves the front end from /web (WEB_DIR); read-only, owned by root.
+FROM service AS wallboard-api
+COPY --from=web /src/web/dist /web
+
+# Default: every other service.
+FROM service

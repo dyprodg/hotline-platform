@@ -1,0 +1,632 @@
+/* White and grey, one red accent, system fonts, hairlines instead of boxes. */
+:root {
+  color-scheme: light dark;
+  --page: #f4f5f6;
+  --surface: #ffffff;
+  --ink: #14171a;
+  --ink-2: #565d66;
+  --line: #dcdfe3;
+  --line-strong: #9aa1aa;
+  --accent: #ff3b14;
+  --accent-ink: #b52504;
+  --good: #08801a;
+  --caution: #b36b00;
+  --answered: #2a6fc4;
+  --abandoned: #e8380f;
+  --hover: rgb(20 23 26 / 6%);
+  --gap: clamp(1.5rem, 4vw, 3.5rem);
+  font-family: system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  font-size: 100%;
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #101214;
+    --surface: #17191c;
+    --ink: #eceef0;
+    --ink-2: #a3aab3;
+    --line: #2d3136;
+    --line-strong: #6b727b;
+    --accent: #ff5a38;
+    --accent-ink: #ff8a70;
+    --good: #45c558;
+    --caution: #f0a830;
+    --answered: #4a90e0;
+    --abandoned: #f0532d;
+    --hover: rgb(255 255 255 / 8%);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body,
+h1,
+h2,
+p,
+dl,
+dd,
+ul,
+figure {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--page);
+  color: var(--ink);
+}
+
+#app {
+  max-width: 84rem;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 0 clamp(1rem, 4vw, 3rem);
+  display: flex;
+  flex-direction: column;
+}
+
+main {
+  flex: 1;
+}
+
+main:focus,
+h1:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--answered);
+  outline-offset: 2px;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.25em;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip {
+  position: absolute;
+  top: -4rem;
+  left: 1rem;
+  padding: 0.5rem 1rem;
+  background: var(--ink);
+  color: var(--page);
+  z-index: 2;
+}
+
+.skip:focus {
+  top: 0.5rem;
+}
+
+/* Frame */
+.site-head,
+.site-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.25rem 2rem;
+}
+
+.site-head {
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  font-weight: 600;
+}
+
+.brand::before {
+  content: "";
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-right: 0.625rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+nav {
+  display: flex;
+  gap: 1.5rem;
+}
+
+nav a {
+  padding: 1rem 0 calc(1rem - 2px);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+nav a:hover {
+  color: var(--ink);
+}
+
+nav a[aria-current] {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+
+.site-foot {
+  margin-top: 4rem;
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.25rem 2rem;
+  padding: clamp(1.75rem, 5vw, 3.5rem) 0 1.75rem;
+}
+
+h1 {
+  font-size: clamp(2.25rem, 6vw, 3.75rem);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+}
+
+/* On a phone it gets its own line whatever its length. */
+@media (max-width: 40rem) {
+  .page-meta {
+    flex-basis: 100%;
+  }
+}
+
+.page-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1.5rem;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Keeps its line when empty, so nothing jumps when the connection drops. */
+.page-note {
+  flex-basis: 100%;
+  min-height: 1.5em;
+  color: var(--ink-2);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.badge-dot {
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+}
+
+.badge-live .badge-dot {
+  background: var(--good);
+  border-color: var(--good);
+}
+
+.badge-reconnecting .badge-dot {
+  border-color: var(--caution);
+}
+
+.badge-offline .badge-dot {
+  background: var(--accent);
+  border-color: var(--accent);
+  border-radius: 0;
+}
+
+/* Sections */
+.section {
+  min-width: 0;
+  padding: 1rem 0 2.5rem;
+  border-top: 1px solid var(--ink);
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 1.5rem;
+  margin-bottom: 1rem;
+  color: var(--ink-2);
+}
+
+h2 {
+  color: var(--ink);
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  column-gap: var(--gap);
+}
+
+dt {
+  color: var(--ink-2);
+}
+
+.hero-value {
+  font-size: clamp(4.5rem, 12vw, 7rem);
+  font-weight: 600;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  margin: 0.25rem 0 1rem;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  gap: 1.5rem var(--gap);
+}
+
+@media (min-width: 60rem) {
+  .stats:not(.stats-stack) {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.stats-stack {
+  grid-template-columns: 1fr;
+  gap: 0;
+}
+
+.stats-stack .stat {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.stat-value {
+  font-size: 1.875rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+
+.stat-note {
+  display: block;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+.bars {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.bars > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+
+.bars dd {
+  display: contents;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.bar {
+  grid-column: 1 / -1;
+  display: block;
+}
+
+.bar-track {
+  fill: var(--line);
+}
+
+.bar-fill {
+  fill: var(--answered);
+}
+
+/* Outdated figures turn grey; contrast stays above 4.5:1. */
+.stale :is(.stat-value, .hero-value, td, .bars dd) {
+  color: var(--ink-2);
+}
+
+/* Tables */
+.table-box {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  padding: 0.5rem 0 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  white-space: nowrap;
+}
+
+th:first-child,
+td:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+thead th {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-weight: 400;
+  vertical-align: bottom;
+}
+
+tbody th {
+  font-weight: 600;
+}
+
+.groups th,
+.groups td {
+  padding-bottom: 0;
+  border-bottom: 0;
+  color: var(--ink);
+}
+
+.empty {
+  color: var(--ink-2);
+}
+
+.is-waiting,
+.is-missed {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+/* Report */
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 1rem;
+  margin-bottom: 1.75rem;
+}
+
+.controls label {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+.controls select,
+.controls button,
+.file span {
+  display: block;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+
+/* A fixed width: the longest option arrives with the data. */
+.controls select {
+  width: 17rem;
+  max-width: 100%;
+}
+
+.controls button,
+.file span {
+  cursor: pointer;
+}
+
+.controls button:hover,
+.file:hover span {
+  border-color: var(--ink);
+}
+
+.file {
+  position: relative;
+}
+
+.file input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.file input:focus-visible + span {
+  outline: 2px solid var(--answered);
+  outline-offset: 2px;
+}
+
+/* Keeps its line, so the page does not jump when the text goes. */
+.controls-status {
+  flex-basis: 100%;
+  min-height: 1.5em;
+  color: var(--ink-2);
+}
+
+.error {
+  margin-bottom: 1.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--accent-ink);
+  color: var(--accent-ink);
+}
+
+/* Charts */
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  column-gap: var(--gap);
+}
+
+.chart {
+  min-width: 0;
+  padding: 1rem 0 2.5rem;
+  border-top: 1px solid var(--ink);
+}
+
+.chart figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.chart-title {
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.legend {
+  display: flex;
+  gap: 1rem;
+  color: var(--ink-2);
+  list-style: none;
+}
+
+.key {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.5rem;
+}
+
+.key-answered,
+.key-level {
+  background: var(--answered);
+}
+
+.key-abandoned {
+  background: var(--abandoned);
+}
+
+.plot {
+  position: relative;
+  min-height: 220px;
+}
+
+.plot svg {
+  display: block;
+  max-width: 100%;
+  touch-action: pan-y;
+}
+
+.grid {
+  stroke: var(--line);
+}
+
+.baseline,
+.crosshair {
+  stroke: var(--line-strong);
+}
+
+.tick {
+  fill: var(--ink-2);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.hover {
+  fill: var(--hover);
+}
+
+.mark-answered {
+  fill: var(--answered);
+}
+
+.mark-abandoned {
+  fill: var(--abandoned);
+}
+
+.line {
+  fill: none;
+  stroke: var(--answered);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.dot {
+  fill: var(--answered);
+  stroke: var(--page);
+  stroke-width: 2;
+}
+
+.tooltip {
+  position: absolute;
+  top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.tooltip strong {
+  color: var(--ink);
+}
+
+.tooltip .key {
+  height: 2px;
+  vertical-align: middle;
+}
+
+details {
+  margin-top: 0.5rem;
+  color: var(--ink-2);
+}
+
+summary {
+  width: fit-content;
+  padding: 0.25rem 0;
+  cursor: pointer;
+}
+
+details table {
+  color: var(--ink);
+}
+
+@media (forced-colors: active) {
+  .mark-answered,
+  .bar-fill,
+  .dot {
+    fill: CanvasText;
+  }
+  .mark-abandoned {
+    fill: Highlight;
+  }
+}

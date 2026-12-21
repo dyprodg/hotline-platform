@@ -30,15 +30,12 @@ flowchart LR
 
 | Stage | Status |
 | --- | --- |
-| Simulation core, event contract, KPIs, CLI, CI | in review (pull request #1) |
-| Services with NATS and gRPC, Helm chart, k3d end-to-end test | in review (pull request #2) |
-| Terraform for EventBridge, SQS and S3 against an emulator, bridge service | in review (pull request #3) |
-| Argo CD, deployment to the server | next |
-| AWS event platform in an emulator, data lake, browser report | planned |
-| Live monitoring on the stream, wallboard, alerting | planned |
-| Secrets via Sealed Secrets, rotation without downtime | in progress, see [ADR 0004](docs/adr/0004-secrets.md) |
-| Deployment to the server, release and rollback | planned |
-| Front end tests, login, access management | planned |
+| 1 · Simulation core, event contract, KPIs, CLI, CI | done (#1) |
+| 2 · Services with NATS and gRPC, Helm chart, Terraform for EventBridge, SQS and S3 against an emulator | done (#2, #3) |
+| 3 · Argo CD on the server, signed releases, digest bumps, rollback | done (#4, #6); public DNS and proxy wait for the owner |
+| 4 · NATS keys per service, Sealed Secrets, rotation without downtime | done (#7); server bootstrap waits for the owner, see [ADR 0004](docs/adr/0004-secrets.md) |
+| 5 · Live wallboard and browser report (Parquet, DuckDB-WASM), Playwright, axe, Lighthouse | pull request open, see [ADR 0006](docs/adr/0006-front-end.md) |
+| 6 · Login, access management, monitoring and alerts | planned |
 
 The full checklist with the test for each item is in [docs/roadmap.md](docs/roadmap.md).
 
@@ -76,6 +73,7 @@ simulator, the event gateway, the KPI service and the wallboard API:
 
 ```sh
 make images up
+open http://localhost:8080/               # live wallboard; /report for the report
 curl -s localhost:8080/api/v1/snapshot | jq '{asOf, events, agents}'
 curl -sN localhost:8080/api/v1/stream     # live updates as server-sent events
 make down
@@ -92,6 +90,28 @@ local AWS emulator; no AWS account is needed:
 ```sh
 make images
 scripts/e2e-aws.sh     # applies infra/terraform/envs/local, plays a scenario, checks every event in SQS
+```
+
+### Report in the browser
+
+`run` can also write the figures as a Parquet table and as JSON:
+
+```sh
+./bin/hotline-sim run -scenario scenarios/outage.yaml -out /dev/null \
+  -parquet outage.parquet -kpis outage.json
+```
+
+The report page (`/report`) opens such a file with DuckDB-WASM and computes
+every figure in the browser; the file never leaves the machine. The front
+end lives in `web/` (Node 22.19 or newer, and Go for the sample data):
+
+```sh
+cd web
+npm ci
+npm run build      # sample report, DuckDB extension (checksum verified), types, bundle
+npm test           # Vitest
+npm run e2e        # Playwright with axe, against the real wallboard handler
+npm run lighthouse # Lighthouse budgets
 ```
 
 ## Scenarios
@@ -114,6 +134,8 @@ visible. See [docs/scenarios.md](docs/scenarios.md).
 | Path | Contents |
 | --- | --- |
 | `cmd/hotline-sim` | Command-line entry point |
+| `web/` | Front end: live wallboard and browser report |
+| `internal/export` | Parquet export of the interval figures |
 | `cmd/simulator`, `cmd/event-gateway`, `cmd/kpi-service`, `cmd/wallboard-api` | Service entry points |
 | `internal/app` | The services, plus the integration test of the whole chain |
 | `internal/bus` | NATS JetStream streams and subjects |
@@ -136,7 +158,8 @@ Every pull request runs lint (golangci-lint), unit tests with the race
 detector, contract tests that validate every emitted event against the JSON
 Schema, plausibility tests that keep the simulated KPIs realistic, all
 scenarios end to end, `govulncheck`, a secret scan, CodeQL and a container
-build with smoke test. Actions are pinned to commit SHAs and updated by
+build with smoke test. The `Web` job builds the front end and runs Vitest,
+Playwright with axe and Lighthouse budgets. Actions are pinned to commit SHAs and updated by
 Dependabot. Details in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Documentation

@@ -1,0 +1,33 @@
+{
+  "name": "hotline-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "assets": "node scripts/assets.ts",
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "npm run assets && npm run typecheck && vite build && node scripts/compress.ts",
+    "e2e": "playwright test",
+    "lighthouse": "node scripts/lighthouse.ts"
+  },
+  "dependencies": {
+    "@duckdb/duckdb-wasm": "1.33.1-dev57.0",
+    "preact": "11.3.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@lhci/cli": "0.18.0",
+    "@playwright/test": "1.66.1",
+    "@testing-library/preact": "3.2.6",
+    "@types/node": "24.19.5",
+    "jsdom": "31.3.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.5",
+    "vitest": "5.1.2"
+  }
+}

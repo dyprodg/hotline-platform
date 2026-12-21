@@ -42,6 +42,7 @@ target "kpi-service" {
 
 target "wallboard-api" {
   inherits = ["_common"]
+  target   = "wallboard-api" # with the front end
   args     = { SERVICE = "wallboard-api" }
   tags     = ["${REGISTRY}/wallboard-api:${VERSION}"]
 }

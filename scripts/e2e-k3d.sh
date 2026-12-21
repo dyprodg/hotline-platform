@@ -156,6 +156,11 @@ log "Every event reaches the public API"
 port_forward
 wait_for_events
 
+log "The same service serves the front end"
+curl -fsS http://127.0.0.1:18080/report | grep -q '<div id="app">'
+curl -fsS -o /dev/null -H 'Accept-Encoding: br' http://127.0.0.1:18080/data/report.parquet
+echo "pages and sample report served"
+
 log "NATS rejects clients without a valid key"
 nats_answer() { # seed or nothing -> accepted, rejected or no answer
   local pid answer=""

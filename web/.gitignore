@@ -1,0 +1,8 @@
+/node_modules/
+/dist/
+/public/data/
+/public/duckdb/
+/e2e/fixtures/
+/test-results/
+/playwright-report/
+/.lighthouseci/

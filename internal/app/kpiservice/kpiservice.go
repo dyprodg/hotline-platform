@@ -161,7 +161,7 @@ func (s *Service) GetSnapshot(context.Context, *kpiv1.GetSnapshotRequest) (*kpiv
 	if err := s.ready.Err(); err != nil {
 		return nil, status.Error(codes.Unavailable, err.Error())
 	}
-	return &kpiv1.GetSnapshotResponse{Snapshot: toProto(s.live.Snapshot())}, nil
+	return &kpiv1.GetSnapshotResponse{Snapshot: ToProto(s.live.Snapshot())}, nil
 }
 
 // WatchSnapshots implements KPIService.
@@ -174,7 +174,7 @@ func (s *Service) WatchSnapshots(req *kpiv1.WatchSnapshotsRequest, stream grpc.S
 	for {
 		if s.ready.Err() == nil {
 			if v := s.live.Version(); first || v != sent {
-				if err := stream.Send(&kpiv1.WatchSnapshotsResponse{Snapshot: toProto(s.live.Snapshot())}); err != nil {
+				if err := stream.Send(&kpiv1.WatchSnapshotsResponse{Snapshot: ToProto(s.live.Snapshot())}); err != nil {
 					return err
 				}
 				sent, first = v, false
@@ -188,7 +188,8 @@ func (s *Service) WatchSnapshots(req *kpiv1.WatchSnapshotsRequest, stream grpc.S
 	}
 }
 
-func toProto(s kpi.LiveSnapshot) *kpiv1.Snapshot {
+// ToProto converts live figures to the gRPC message.
+func ToProto(s kpi.LiveSnapshot) *kpiv1.Snapshot {
 	out := &kpiv1.Snapshot{
 		Events: s.Events,
 		Agents: &kpiv1.AgentSummary{

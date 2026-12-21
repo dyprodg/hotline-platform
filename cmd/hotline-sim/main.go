@@ -3,6 +3,7 @@
 // EventBridge format.
 //
 //	hotline-sim run -scenario scenarios/normal-week.yaml -out events.ndjson
+//	hotline-sim run -scenario scenarios/outage.yaml -out /dev/null -parquet report.parquet
 //	hotline-sim check -in events.ndjson
 //	hotline-sim validate -scenario scenarios/outage.yaml
 //	hotline-sim schema > genesys-eventbridge.json
@@ -24,6 +25,7 @@ import (
 	_ "time/tzdata" // scenarios name IANA zones; containers may lack them
 
 	"github.com/dyprodg/hotline-platform/internal/domain"
+	"github.com/dyprodg/hotline-platform/internal/export"
 	"github.com/dyprodg/hotline-platform/internal/genesys"
 	"github.com/dyprodg/hotline-platform/internal/kpi"
 	"github.com/dyprodg/hotline-platform/internal/scenario"
@@ -91,6 +93,8 @@ func cmdRun(ctx context.Context, args []string, stdout, stderr io.Writer, log *s
 	speed := fs.Float64("speed", 0, "real-time factor: 0 runs as fast as possible, 60 plays one hour per minute")
 	report := fs.Bool("report", true, "print a KPI report to stderr at the end")
 	roster := fs.String("roster", "", "optional file to write the agent roster as JSON")
+	parquetOut := fs.String("parquet", "", "optional file for the interval figures as a Parquet table")
+	summary := fs.String("kpis", "", "optional file for the key figures as JSON")
 	account := fs.String("account", "000000000000", "AWS account id written into the envelopes")
 	region := fs.String("region", "eu-central-2", "AWS region written into the envelopes")
 	division := fs.String("division", "0b6d1f3a-2c4e-4a8b-9d7f-1e3c5a7b9d20", "Genesys division id")
@@ -110,11 +114,7 @@ func cmdRun(ctx context.Context, args []string, stdout, stderr io.Writer, log *s
 	bw := bufio.NewWriterSize(w, 1<<16)
 	enc := json.NewEncoder(bw)
 
-	th := kpi.Thresholds{}
-	for _, q := range sc.Queues {
-		th[q.ID] = q.ServiceLevel.Threshold.D()
-	}
-	agg := kpi.NewAggregator(sc.Location(), th)
+	agg := kpi.NewAggregator(sc.Location(), kpi.ThresholdsFor(sc))
 	ids := sim.NewRandom(sc.Seed ^ 0x5eed)
 	mapper := genesys.Mapper{
 		OrgID: sc.OrgID, Integration: "hotline-sim", Account: *account,
@@ -160,8 +160,18 @@ func cmdRun(ctx context.Context, args []string, stdout, stderr io.Writer, log *s
 	if ctx.Err() != nil {
 		log.Warn("stopped early by signal")
 	}
+	agg.Close()
+	if *parquetOut != "" {
+		if err := writeParquet(*parquetOut, sc, agg); err != nil {
+			return err
+		}
+	}
+	if *summary != "" {
+		if err := writeJSON(*summary, agg.Summary()); err != nil {
+			return err
+		}
+	}
 	if *report {
-		agg.Close()
 		return agg.WriteReport(stderr)
 	}
 	return nil
@@ -238,6 +248,14 @@ func openOut(path string, stdout io.Writer) (io.Writer, func(), error) {
 		return nil, nil, err
 	}
 	return f, func() { _ = f.Close() }, nil
+}
+
+func writeParquet(path string, sc *scenario.Scenario, agg *kpi.Aggregator) error {
+	f, err := os.Create(path) //nolint:gosec // operator-chosen output path
+	if err != nil {
+		return err
+	}
+	return errors.Join(export.WriteParquet(f, sc, agg), f.Close())
 }
 
 func writeJSON(path string, v any) error {

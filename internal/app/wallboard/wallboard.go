@@ -1,7 +1,8 @@
 // Package wallboard is the public read-only API for browsers. It keeps one
 // gRPC watch open to the KPI service and fans the latest snapshot out to any
 // number of clients, as JSON or as a server-sent event stream. Browsers
-// never reach the KPI service directly.
+// never reach the KPI service directly. It also serves the built front end,
+// so that needs no pod of its own.
 package wallboard
 
 import (
@@ -32,6 +33,8 @@ type Config struct {
 	MaxClients int
 	// PushInterval is the minimum time between two pushed snapshots.
 	PushInterval time.Duration
+	// WebDir holds the built front end. Empty or missing: API only.
+	WebDir string
 }
 
 // FromEnv reads the configuration.
@@ -47,6 +50,7 @@ func FromEnv(c *platform.Config) Config {
 		AllowedOrigins: origins,
 		MaxClients:     500,
 		PushInterval:   c.Duration("PUSH_INTERVAL", time.Second),
+		WebDir:         c.String("WEB_DIR", "/web"),
 	}
 }
 
@@ -55,6 +59,7 @@ type Service struct {
 	cfg   Config
 	log   *slog.Logger
 	ready *platform.Ready
+	web   static
 
 	mu      sync.Mutex
 	latest  []byte
@@ -73,6 +78,12 @@ func New(cfg Config, log *slog.Logger, reg prometheus.Registerer, ready *platfor
 		pushes:       prometheus.NewCounter(prometheus.CounterOpts{Name: "hotline_wallboard_snapshots_received_total", Help: "Snapshots received from the KPI service."}),
 	}
 	reg.MustRegister(s.clientsGauge, s.pushes)
+	web, err := loadStatic(cfg.WebDir)
+	if err != nil {
+		log.Error("front end unavailable, serving the API only", "err", err)
+	}
+	s.web = web
+	log.Info("front end", "dir", cfg.WebDir, "files", len(web))
 	return s
 }
 
@@ -129,10 +140,14 @@ func (s *Service) publish(b []byte) {
 	s.latest = b
 	s.ready.Set()
 	for c := range s.clients {
+		// A slow client skips snapshots but always ends up with the newest.
+		// Only this function sends, and it holds the lock, so there is room
+		// after the outdated snapshot has been taken out.
 		select {
-		case c <- b:
-		default: // slow client: it gets the next one
+		case <-c:
+		default:
 		}
+		c <- b
 	}
 }
 
@@ -141,6 +156,7 @@ func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/snapshot", s.snapshot)
 	mux.HandleFunc("GET /api/v1/stream", s.stream)
+	mux.Handle("GET /", s.web)
 	return s.secure(mux)
 }
 

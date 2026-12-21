@@ -1,0 +1,36 @@
+import type { ComponentChildren } from "preact";
+
+export function Stat(props: { label: string; value: string; note?: string | undefined; id: string }) {
+  return (
+    <div class="stat">
+      <dt>{props.label}</dt>
+      <dd>
+        <span class="stat-value" data-testid={props.id}>
+          {props.value}
+        </span>
+        {props.note && <span class="stat-note">{props.note}</span>}
+      </dd>
+    </div>
+  );
+}
+
+/** A table that scrolls sideways on small screens, also by keyboard. */
+export function TableBox(props: { label: string; children: ComponentChildren }) {
+  return (
+    <div class="table-box" role="region" aria-label={props.label} tabIndex={0}>
+      {props.children}
+    </div>
+  );
+}
+
+export function Section(props: { id: string; title: string; aside?: ComponentChildren; children: ComponentChildren }) {
+  return (
+    <section class="section" aria-labelledby={props.id}>
+      <header class="section-head">
+        <h2 id={props.id}>{props.title}</h2>
+        {props.aside && <p>{props.aside}</p>}
+      </header>
+      {props.children}
+    </section>
+  );
+}

@@ -1,6 +1,6 @@
 # Handoff
 
-State on 2026-12-21, after pull requests #1 to #4 were merged. Keep this file
+State on 2026-12-21, after pull requests #1 to #4, #6 and #7 were merged. Keep this file
 current or delete it once the roadmap says everything it says.
 
 ## Pull requests
@@ -11,11 +11,30 @@ current or delete it once the roadmap says everything it says.
 | #2 | Stage 2: four services over NATS JetStream, Helm chart, k3d end-to-end job | merged, CI green |
 | #3 | Stage 2: Terraform event platform against MiniStack, eventbridge-bridge, signed releases to GHCR | merged, CI green |
 | #4 | Stage 3: server install script, Argo CD application, `Server install` job | merged, CI green |
-| next | Branch `feat/stage3-release-flow`. Stage 3: pinned image digests, digest bump in the release workflow, rollback test | in review |
-| after that | Branch `feat/stage4-secrets`, based on the one above. Stage 4: NATS keys, Sealed Secrets, rotation drill, OIDC module | not pushed yet; the k3d job has not run |
+| #6 | Stage 3: pinned image digests, digest bump in the release workflow, rollback test | merged, CI green |
+| #7 | Stage 4: NATS keys, Sealed Secrets, rotation drill, OIDC module | merged, CI green |
+| next | Branch `feat/stage5-frontend`. Stage 5: Parquet export, browser report with DuckDB-WASM, live wallboard, new `Web` check | committed locally, not pushed; see below |
 
 `scripts/repo-settings.sh` has been applied: `main` needs a pull request,
-linear history and all eight checks.
+linear history and all eight checks. The new `Web` job is not a required
+check yet: add it to `scripts/repo-settings.sh` and run it once the job has
+passed on GitHub (owner, needs admin rights).
+
+## Front end (stage 5)
+
+- `web/`: TypeScript, Vite, Preact. Two pages, `/` (live) and `/report`.
+  Design and reasons: `docs/adr/0006-front-end.md`.
+- wallboard-api serves the build from `/web` in its image (`WEB_DIR`); the
+  Dockerfile stage `wallboard-api` adds it. Without the directory it serves
+  the API only, as before. The ingress now routes `/` instead of `/api/`.
+- `go run ./scripts/webtest` starts the real wallboard handler with a KPI
+  service the browser tests control; `cd web && npm run dev` proxies to it.
+- Checked locally on this branch: Go race tests, golangci-lint, govulncheck,
+  helm lint, kubeconform, actionlint, gitleaks; `npm run build`, Vitest,
+  Playwright with axe (21 tests), Lighthouse budgets. **Not run locally:**
+  the Docker image build (Dockerfile stage `web`), `scripts/smoke-compose.sh`
+  and `scripts/e2e-k3d.sh`; the `Container`, `Kubernetes` and `AWS` jobs
+  cover them in CI.
 
 ## Release flow
 
@@ -79,12 +98,11 @@ linear history and all eight checks.
 1. Stage 3: the owner items above; decide whether the server also needs an
    automatic rollback (for example Argo Rollouts). Today a broken release is
    contained there and reverted through Git.
-2. Stage 4: get the branch through CI (the k3d job proves the sealing and the
-   rotation in a cluster), bootstrap the server, rotate once there. AWS: apply
-   the OIDC module once an account is chosen, then let a CI job assume the
-   role.
-3. Stage 5: browser report (Parquet + DuckDB-WASM) and live wallboard in the
-   look of dennisdiepolder.com, Playwright, axe, Lighthouse budgets.
+2. Stage 4 (merged): bootstrap the server, rotate once there. AWS: apply the
+   OIDC module once an account is chosen, then let a CI job assume the role.
+3. Stage 5: push `feat/stage5-frontend`, open the pull request, get all nine
+   checks green, merge, then make `Web` a required check. The pages reach the
+   server with the next digest bump; publicly only after the proxy block.
 4. Stage 6: login for the dashboards, IAM Identity Center with time-limited
    role requests, monitoring and alerts on the event stream.
 
