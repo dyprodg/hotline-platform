@@ -381,16 +381,30 @@ func jsonError(w http.ResponseWriter, code int, msg string) {
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
 }
 
-// safeNext keeps a redirect on this site.
+// safeNext keeps a redirect on one of this site's dashboard pages.
 func safeNext(next string) string {
-	if next == "" || len(next) > 512 || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") ||
-		strings.ContainsAny(next, "\\\r\n\t") || strings.HasPrefix(next, "/login") || strings.HasPrefix(next, "/api/") {
+	if next == "" || len(next) > 512 || next[0] != '/' {
 		return "/"
 	}
-	if u, err := url.Parse(next); err != nil || u.Host != "" || u.Scheme != "" {
+	if len(next) > 1 && (next[1] == '/' || next[1] == '\\') {
 		return "/"
 	}
-	return next
+	if strings.ContainsAny(next, "\\\r\n\t") {
+		return "/"
+	}
+	u, err := url.Parse(next)
+	if err != nil || u.Host != "" || u.Scheme != "" || u.Opaque != "" || u.User != nil {
+		return "/"
+	}
+	for _, p := range pages {
+		if u.Path == p {
+			if u.RawQuery == "" {
+				return p
+			}
+			return p + "?" + u.Query().Encode()
+		}
+	}
+	return "/"
 }
 
 type loginRequest struct {

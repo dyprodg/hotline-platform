@@ -514,7 +514,7 @@ func TestSafeNext(t *testing.T) {
 		"https://evil.test":       "/",
 		"/login":                  "/",
 		"/api/v1/logout":          "/",
-		"/%0d%0aSet-Cookie:x=1":   "/%0d%0aSet-Cookie:x=1",
+		"/%0d%0aSet-Cookie:x=1":   "/",
 		"/a\r\nSet-Cookie: x=1":   "/",
 		"javascript:alert(1)":     "/",
 		strings.Repeat("/a", 300): "/",
