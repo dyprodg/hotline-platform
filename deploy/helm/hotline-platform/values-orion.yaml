@@ -1,0 +1,9 @@
+# The demo server. Images are pinned by digest by the release workflow.
+ingress:
+  enabled: true
+  className: traefik
+  host: hotline.dennisdiepolder.com
+wallboardApi:
+  allowedOrigins: "https://dennisdiepolder.com,https://www.dennisdiepolder.com"
+nats:
+  storage: 3Gi

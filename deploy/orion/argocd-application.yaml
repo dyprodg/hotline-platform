@@ -1,0 +1,32 @@
+# Argo CD pulls the chart from GitHub and keeps the cluster in sync with
+# main. Changes reach the server only through a merged pull request.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: hotline-platform
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/dyprodg/hotline-platform.git
+    targetRevision: main
+    path: deploy/helm/hotline-platform
+    helm:
+      valueFiles:
+        - values.yaml
+        - values-orion.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: hotline
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff: {duration: 30s, factor: 2, maxDuration: 10m}
