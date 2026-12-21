@@ -2,26 +2,35 @@
 # means a green pipeline.
 GO        ?= go
 VERSION   ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS   := -s -w -X main.version=$(VERSION)
+LDFLAGS   := -s -w -X main.version=$(VERSION) -X github.com/dyprodg/hotline-platform/internal/platform.Version=$(VERSION)
 SCENARIOS := $(wildcard scenarios/*.yaml)
+COMMANDS  := $(notdir $(wildcard cmd/*))
 OUT       := bin
 
-.PHONY: help build test race cover lint vuln scenarios check docker
+# Code generators, pinned. `go run` fetches them on first use.
+BUF                := github.com/bufbuild/buf/cmd/buf@v1.76.0
+PROTOC_GEN_GO      := google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
+PROTOC_GEN_GO_GRPC := google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
+TOOLS              := $(CURDIR)/$(OUT)/tools
+
+.PHONY: help build test race cover lint vuln scenarios check proto proto-check images up down smoke
 
 help: ## Show this help
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-10s %s\n", $$1, $$2}'
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-12s %s\n", $$1, $$2}'
 
-build: ## Build the simulator into bin/
-	CGO_ENABLED=0 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(OUT)/hotline-sim ./cmd/hotline-sim
+build: ## Build every command into bin/
+	@for c in $(COMMANDS); do \
+	  CGO_ENABLED=0 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(OUT)/$$c ./cmd/$$c || exit 1; \
+	done
 
-test: ## Run unit, contract and plausibility tests
+test: ## Run unit, contract, plausibility and integration tests
 	$(GO) test ./...
 
 race: ## Run tests with the race detector
 	$(GO) test -race ./...
 
 cover: ## Write a coverage report to coverage.html
-	$(GO) test -coverprofile=coverage.out ./...
+	$(GO) test -coverpkg=./... -coverprofile=coverage.out ./...
 	$(GO) tool cover -html=coverage.out -o coverage.html
 
 lint: ## Run golangci-lint
@@ -38,7 +47,28 @@ scenarios: build ## Run every scenario and check its events against the contract
 	  ./$(OUT)/hotline-sim check -in $(OUT)/$$name.ndjson || exit 1; \
 	done
 
-check: lint test scenarios ## Everything CI checks
+check: lint test scenarios proto-check ## Everything CI checks, except containers
 
-docker: ## Build the container image
-	docker build --build-arg VERSION=$(VERSION) -t hotline-sim:$(VERSION) .
+$(TOOLS)/protoc-gen-go $(TOOLS)/protoc-gen-go-grpc:
+	GOBIN=$(TOOLS) $(GO) install $(PROTOC_GEN_GO)
+	GOBIN=$(TOOLS) $(GO) install $(PROTOC_GEN_GO_GRPC)
+
+proto: $(TOOLS)/protoc-gen-go $(TOOLS)/protoc-gen-go-grpc ## Lint the gRPC contracts and regenerate Go code
+	$(GO) run $(BUF) lint
+	PATH="$(TOOLS):$$PATH" $(GO) run $(BUF) generate
+
+proto-check: proto ## Fail if generated code is out of date
+	@test -z "$$(git status --porcelain -- gen)" || { git status --short -- gen; echo "generated code is out of date: run make proto and commit"; exit 1; }
+
+images: ## Build one container image per service
+	VERSION=$(VERSION) docker buildx bake --load
+
+up: ## Run the platform locally with Docker Compose (after make images)
+	VERSION=$(VERSION) docker compose up -d
+	@echo "API: http://localhost:8080/api/v1/snapshot"
+
+down: ## Stop the local platform and remove its data
+	docker compose down --volumes
+
+smoke: ## Play one scenario through the running stack and check every event arrives
+	VERSION=$(VERSION) scripts/smoke-compose.sh outage

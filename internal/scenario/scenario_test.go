@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAllShippedScenariosLoad(t *testing.T) {
@@ -87,6 +88,40 @@ func TestShiftSizesAddUp(t *testing.T) {
 		}
 		if sum != n {
 			t.Fatalf("sizes for %d agents add up to %d", n, sum)
+		}
+	}
+}
+
+func TestShiftToKeepsIncidentOffset(t *testing.T) {
+	sc, err := Load("../../scenarios/outage.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	offset := sc.IncidentStart(0).Sub(sc.StartTime())
+	to := time.Date(2027, 3, 1, 0, 0, 0, 0, sc.Location())
+	sc.ShiftTo(to)
+	if !sc.StartTime().Equal(to) {
+		t.Fatalf("start = %v, want %v", sc.StartTime(), to)
+	}
+	if got := sc.IncidentStart(0).Sub(sc.StartTime()); got != offset {
+		t.Fatalf("incident offset = %v, want %v", got, offset)
+	}
+	if sc.Start != "2027-03-01T00:00" {
+		t.Fatalf("Start = %q", sc.Start)
+	}
+}
+
+func TestWeekStart(t *testing.T) {
+	loc, _ := time.LoadLocation("Europe/Zurich")
+	cases := map[string]string{
+		"2026-12-21T09:30": "2026-12-21T00:00", // Monday
+		"2026-12-27T23:59": "2026-12-21T00:00", // Sunday
+		"2026-12-28T00:00": "2026-12-28T00:00",
+	}
+	for in, want := range cases {
+		ti, _ := time.ParseInLocation("2006-01-02T15:04", in, loc)
+		if got := WeekStart(ti, loc).Format("2006-01-02T15:04"); got != want {
+			t.Errorf("WeekStart(%s) = %s, want %s", in, got, want)
 		}
 	}
 }

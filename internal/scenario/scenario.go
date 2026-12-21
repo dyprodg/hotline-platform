@@ -544,3 +544,26 @@ func checkShares(errs *[]error, name string, m map[string]float64, allowed map[s
 		*errs = append(*errs, fmt.Errorf("%s: shares sum to %.3f, want 1", name, sum))
 	}
 }
+
+// ShiftTo moves the scenario to a new start, keeping incidents at the same
+// offset from the start. Only valid after Validate. Long-running services
+// use it to replay a scenario week after week in step with the wall clock.
+func (s *Scenario) ShiftTo(start time.Time) {
+	start = start.In(s.loc)
+	delta := start.Sub(s.start)
+	s.start = start
+	s.Start = start.Format("2006-01-02T15:04")
+	for i := range s.Incidents {
+		in := &s.Incidents[i]
+		in.start = in.start.Add(delta)
+		in.At = in.start.Format("2006-01-02T15:04")
+	}
+}
+
+// WeekStart returns 00:00 on the Monday of the week that contains t, in loc.
+func WeekStart(t time.Time, loc *time.Location) time.Time {
+	t = t.In(loc)
+	back := (int(t.Weekday()) + 6) % 7
+	d := t.AddDate(0, 0, -back)
+	return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, loc)
+}
