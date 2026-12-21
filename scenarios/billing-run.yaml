@@ -1,0 +1,8 @@
+# The annual bills go out on Monday of week two. Billing questions double
+# for two days and staffing does not react.
+extends: normal-week.yaml
+name: billing-run
+description: Two weeks; annual billing run on Monday of week two
+duration: 336h
+incidents:
+  - {name: Jahresrechnung, at: "2026-01-12T07:00", duration: 36h, intent: billing, multiplier: 2.2}

@@ -1,0 +1,5 @@
+# The ordinary week with three agents missing (sickness, vacation).
+extends: normal-week.yaml
+name: understaffed-week
+description: Ordinary week with three agents absent
+absent_agents: 3

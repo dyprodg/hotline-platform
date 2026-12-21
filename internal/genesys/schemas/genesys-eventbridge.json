@@ -1,0 +1,916 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/dyprodg/hotline-platform/schemas/genesys-eventbridge.json",
+  "title": "Genesys Cloud events on Amazon EventBridge, as emitted by hotline-platform",
+  "description": "One $def per topic pattern. Field names are modelled on public Genesys Cloud documentation and not verified against a live org.",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "durationMs": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "envelope": {
+      "type": "object",
+      "required": [
+        "version",
+        "id",
+        "detail-type",
+        "source",
+        "account",
+        "time",
+        "region",
+        "resources",
+        "detail"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "0"
+        },
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "detail-type": {
+          "type": "string",
+          "pattern": "^v2\\."
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^aws\\.partner/genesys\\.com/cloud/[0-9a-f-]{36}/[A-Za-z0-9._-]+$"
+        },
+        "account": {
+          "type": "string",
+          "pattern": "^[0-9]{12}$"
+        },
+        "time": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "region": {
+          "type": "string",
+          "pattern": "^[a-z]{2}-[a-z]+-[0-9]$"
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "detail": {
+          "type": "object",
+          "required": [
+            "topicName",
+            "version",
+            "eventBody",
+            "metadata",
+            "timestamp"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "topicName": {
+              "type": "string"
+            },
+            "version": {
+              "const": "2"
+            },
+            "eventBody": {
+              "type": "object"
+            },
+            "metadata": {
+              "type": "object",
+              "required": [
+                "CorrelationId"
+              ],
+              "properties": {
+                "CorrelationId": {
+                  "$ref": "#/$defs/uuid"
+                }
+              },
+              "additionalProperties": false
+            },
+            "timestamp": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        }
+      }
+    },
+    "conversationCommon": {
+      "type": "object",
+      "required": [
+        "eventTime",
+        "conversationId",
+        "participantId",
+        "sessionId",
+        "mediaType",
+        "provider",
+        "direction",
+        "ani",
+        "dnis",
+        "divisionId"
+      ],
+      "properties": {
+        "eventTime": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "conversationId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "participantId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "sessionId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "mediaType": {
+          "enum": [
+            "VOICE",
+            "MESSAGE",
+            "EMAIL"
+          ]
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "direction": {
+          "enum": [
+            "INBOUND",
+            "OUTBOUND"
+          ]
+        },
+        "ani": {
+          "type": "string",
+          "pattern": "^tel:\\+[0-9]{8,15}$"
+        },
+        "dnis": {
+          "type": "string",
+          "pattern": "^tel:\\+[0-9]{8,15}$"
+        },
+        "divisionId": {
+          "$ref": "#/$defs/uuid"
+        }
+      }
+    },
+    "conversation.customer.start": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "properties": {
+            "detail-type": {
+              "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.customer\\.start$"
+            },
+            "detail": {
+              "properties": {
+                "topicName": {
+                  "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.customer\\.start$"
+                },
+                "eventBody": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/conversationCommon"
+                    },
+                    {
+                      "type": "object",
+                      "required": [],
+                      "properties": {}
+                    }
+                  ],
+                  "unevaluatedProperties": false
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "conversation.customer.end": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "properties": {
+            "detail-type": {
+              "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.customer\\.end$"
+            },
+            "detail": {
+              "properties": {
+                "topicName": {
+                  "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.customer\\.end$"
+                },
+                "eventBody": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/conversationCommon"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "disconnectType",
+                        "connectedDurationMs"
+                      ],
+                      "properties": {
+                        "disconnectType": {
+                          "enum": [
+                            "client",
+                            "endpoint",
+                            "peer",
+                            "transfer",
+                            "system"
+                          ]
+                        },
+                        "connectedDurationMs": {
+                          "$ref": "#/$defs/durationMs"
+                        }
+                      }
+                    }
+                  ],
+                  "unevaluatedProperties": false
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "conversation.flow.start": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "properties": {
+            "detail-type": {
+              "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.flow\\.start$"
+            },
+            "detail": {
+              "properties": {
+                "topicName": {
+                  "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.flow\\.start$"
+                },
+                "eventBody": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/conversationCommon"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "flowId",
+                        "flowName",
+                        "flowType"
+                      ],
+                      "properties": {
+                        "flowId": {
+                          "$ref": "#/$defs/uuid"
+                        },
+                        "flowName": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "flowType": {
+                          "enum": [
+                            "INBOUNDCALL",
+                            "INBOUNDCHAT"
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "unevaluatedProperties": false
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "conversation.flow.outcome": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "properties": {
+            "detail-type": {
+              "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.flow\\.outcome$"
+            },
+            "detail": {
+              "properties": {
+                "topicName": {
+                  "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.flow\\.outcome$"
+                },
+                "eventBody": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/conversationCommon"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "flowId",
+                        "flowName",
+                        "flowOutcomeValue"
+                      ],
+                      "properties": {
+                        "flowId": {
+                          "$ref": "#/$defs/uuid"
+                        },
+                        "flowName": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "flowOutcomeValue": {
+                          "enum": [
+                            "SUCCESS",
+                            "FAILURE"
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "unevaluatedProperties": false
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "conversation.flow.end": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "properties": {
+            "detail-type": {
+              "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.flow\\.end$"
+            },
+            "detail": {
+              "properties": {
+                "topicName": {
+                  "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.flow\\.end$"
+                },
+                "eventBody": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/conversationCommon"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "flowId",
+                        "flowName",
+                        "exitReason"
+                      ],
+                      "properties": {
+                        "flowId": {
+                          "$ref": "#/$defs/uuid"
+                        },
+                        "flowName": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "exitReason": {
+                          "enum": [
+                            "TRANSFER",
+                            "DISCONNECT"
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "unevaluatedProperties": false
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "conversation.acd.start": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "properties": {
+            "detail-type": {
+              "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.acd\\.start$"
+            },
+            "detail": {
+              "properties": {
+                "topicName": {
+                  "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.acd\\.start$"
+                },
+                "eventBody": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/conversationCommon"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "queueId",
+                        "routingPriority",
+                        "requestedRoutings"
+                      ],
+                      "properties": {
+                        "queueId": {
+                          "type": "string",
+                          "pattern": "^q-[a-z0-9-]+$"
+                        },
+                        "routingPriority": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "requestedRoutings": {
+                          "type": "array",
+                          "items": {
+                            "enum": [
+                              "Standard",
+                              "Bullseye",
+                              "Preferred",
+                              "Last"
+                            ]
+                          },
+                          "minItems": 1
+                        }
+                      }
+                    }
+                  ],
+                  "unevaluatedProperties": false
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "conversation.acd.end": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "properties": {
+            "detail-type": {
+              "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.acd\\.end$"
+            },
+            "detail": {
+              "properties": {
+                "topicName": {
+                  "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.acd\\.end$"
+                },
+                "eventBody": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/conversationCommon"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "queueId",
+                        "acdOutcome",
+                        "connectedDurationMs"
+                      ],
+                      "properties": {
+                        "queueId": {
+                          "type": "string",
+                          "pattern": "^q-[a-z0-9-]+$"
+                        },
+                        "acdOutcome": {
+                          "enum": [
+                            "ANSWERED",
+                            "ABANDON",
+                            "FLOWOUT",
+                            "DISCONNECT"
+                          ]
+                        },
+                        "connectedDurationMs": {
+                          "$ref": "#/$defs/durationMs"
+                        }
+                      }
+                    }
+                  ],
+                  "unevaluatedProperties": false
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "conversation.user.start": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "properties": {
+            "detail-type": {
+              "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.user\\.start$"
+            },
+            "detail": {
+              "properties": {
+                "topicName": {
+                  "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.user\\.start$"
+                },
+                "eventBody": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/conversationCommon"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "userId",
+                        "queueId"
+                      ],
+                      "properties": {
+                        "userId": {
+                          "$ref": "#/$defs/uuid"
+                        },
+                        "queueId": {
+                          "type": "string",
+                          "pattern": "^q-[a-z0-9-]+$"
+                        }
+                      }
+                    }
+                  ],
+                  "unevaluatedProperties": false
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "conversation.user.end": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "properties": {
+            "detail-type": {
+              "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.user\\.end$"
+            },
+            "detail": {
+              "properties": {
+                "topicName": {
+                  "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.user\\.end$"
+                },
+                "eventBody": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/conversationCommon"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "userId",
+                        "queueId",
+                        "disconnectType",
+                        "alertingDurationMs",
+                        "interactingDurationMs",
+                        "heldDurationMs",
+                        "connectedDurationMs"
+                      ],
+                      "properties": {
+                        "userId": {
+                          "$ref": "#/$defs/uuid"
+                        },
+                        "queueId": {
+                          "type": "string",
+                          "pattern": "^q-[a-z0-9-]+$"
+                        },
+                        "disconnectType": {
+                          "enum": [
+                            "client",
+                            "endpoint",
+                            "peer",
+                            "transfer",
+                            "system"
+                          ]
+                        },
+                        "alertingDurationMs": {
+                          "$ref": "#/$defs/durationMs"
+                        },
+                        "interactingDurationMs": {
+                          "$ref": "#/$defs/durationMs"
+                        },
+                        "heldDurationMs": {
+                          "$ref": "#/$defs/durationMs"
+                        },
+                        "connectedDurationMs": {
+                          "$ref": "#/$defs/durationMs"
+                        }
+                      }
+                    }
+                  ],
+                  "unevaluatedProperties": false
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "conversation.acw": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "properties": {
+            "detail-type": {
+              "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.acw$"
+            },
+            "detail": {
+              "properties": {
+                "topicName": {
+                  "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.acw$"
+                },
+                "eventBody": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/conversationCommon"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "userId",
+                        "queueId",
+                        "wrapupCode",
+                        "afterCallWorkDurationMs"
+                      ],
+                      "properties": {
+                        "userId": {
+                          "$ref": "#/$defs/uuid"
+                        },
+                        "queueId": {
+                          "type": "string",
+                          "pattern": "^q-[a-z0-9-]+$"
+                        },
+                        "wrapupCode": {
+                          "type": "string",
+                          "pattern": "^[A-Z][A-Z0-9_]+$"
+                        },
+                        "afterCallWorkDurationMs": {
+                          "$ref": "#/$defs/durationMs"
+                        }
+                      }
+                    }
+                  ],
+                  "unevaluatedProperties": false
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "conversation.attributes": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "properties": {
+            "detail-type": {
+              "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.attributes$"
+            },
+            "detail": {
+              "properties": {
+                "topicName": {
+                  "pattern": "^v2\\.detail\\.events\\.conversation\\.[0-9a-f-]{36}\\.attributes$"
+                },
+                "eventBody": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/conversationCommon"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "attributes"
+                      ],
+                      "properties": {
+                        "attributes": {
+                          "type": "object",
+                          "required": [
+                            "intent",
+                            "segment",
+                            "language",
+                            "customerId",
+                            "resolved"
+                          ],
+                          "additionalProperties": {
+                            "type": "string",
+                            "maxLength": 256
+                          },
+                          "properties": {
+                            "intent": {
+                              "type": "string"
+                            },
+                            "segment": {
+                              "enum": [
+                                "private",
+                                "business"
+                              ]
+                            },
+                            "language": {
+                              "type": "string",
+                              "pattern": "^[a-z]{2}$"
+                            },
+                            "customerId": {
+                              "type": "string",
+                              "pattern": "^C[0-9]{7}$"
+                            },
+                            "resolved": {
+                              "enum": [
+                                "true",
+                                "false"
+                              ]
+                            },
+                            "csat": {
+                              "enum": [
+                                "1",
+                                "2",
+                                "3",
+                                "4",
+                                "5"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "unevaluatedProperties": false
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "users.routingStatus": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "properties": {
+            "detail-type": {
+              "pattern": "^v2\\.users\\.[0-9a-f-]{36}\\.routingStatus$"
+            },
+            "detail": {
+              "properties": {
+                "topicName": {
+                  "pattern": "^v2\\.users\\.[0-9a-f-]{36}\\.routingStatus$"
+                },
+                "eventBody": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "routingStatus"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "$ref": "#/$defs/uuid"
+                    },
+                    "routingStatus": {
+                      "type": "object",
+                      "required": [
+                        "status",
+                        "startTime"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "status": {
+                          "enum": [
+                            "OFF_QUEUE",
+                            "IDLE",
+                            "INTERACTING",
+                            "NOT_RESPONDING",
+                            "COMMUNICATING"
+                          ]
+                        },
+                        "startTime": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "users.activity": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "properties": {
+            "detail-type": {
+              "pattern": "^v2\\.users\\.[0-9a-f-]{36}\\.activity$"
+            },
+            "detail": {
+              "properties": {
+                "topicName": {
+                  "pattern": "^v2\\.users\\.[0-9a-f-]{36}\\.activity$"
+                },
+                "eventBody": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "presence",
+                    "activeQueueIds",
+                    "outOfOffice"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "$ref": "#/$defs/uuid"
+                    },
+                    "presence": {
+                      "type": "object",
+                      "required": [
+                        "presenceDefinition",
+                        "modifiedDate"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "presenceDefinition": {
+                          "type": "object",
+                          "required": [
+                            "systemPresence"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "systemPresence": {
+                              "enum": [
+                                "OFFLINE",
+                                "ON_QUEUE",
+                                "AVAILABLE",
+                                "BREAK",
+                                "MEAL",
+                                "MEETING",
+                                "TRAINING",
+                                "AWAY",
+                                "BUSY"
+                              ]
+                            }
+                          }
+                        },
+                        "modifiedDate": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    },
+                    "activeQueueIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^q-[a-z0-9-]+$"
+                      }
+                    },
+                    "outOfOffice": {
+                      "type": "object",
+                      "required": [
+                        "active"
+                      ],
+                      "properties": {
+                        "active": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
