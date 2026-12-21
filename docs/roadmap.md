@@ -27,10 +27,10 @@ Legend: ✅ done · 🔨 in progress · ⬜ open
 | One container image per service, Docker Compose | 🔨 PR open | CI starts the real images, plays a scenario and requires every event at the public API |
 | Helm chart: restricted pods, default-deny network policies, disruption budgets | 🔨 PR open | helm lint, kubeconform; CI installs it in a fresh k3d cluster, follows every event to the API, probes the network policies, restarts the KPI service |
 | gRPC contract | 🔨 PR open | buf lint; CI fails if generated code is out of date |
-| Images published to GHCR, signed, with SBOM | ⬜ | Signature verified before deploy |
+| Images published to GHCR with SBOM and provenance, signed with cosign (keyless) | 🔨 PR open, runs after merge | The workflow verifies every signature against its own identity; deploys pin digests |
 | Terraform for the AWS side (event bus, rules, SQS with dead-letter queues, data lake bucket) | 🔨 PR open | `terraform fmt` and `validate`; CI applies it to MiniStack, requires an empty second plan, and requires every conversation and agent event in the right queue with the body intact |
 | eventbridge-bridge service: validated events to EventBridge in batches of ten | 🔨 PR open | Unit test against a failing fake (whole-call and per-entry failures are retried, junk is dropped); covered end to end by the AWS job |
-| Provider lock file for Linux and macOS | ⬜ | Generated in CI with `terraform providers lock` |
+| Provider lock file for Linux and macOS | 🔨 PR open | Hashes from the official HashiCorp checksums; `terraform init` in CI verifies them; Dependabot updates it |
 
 ## Stage 3: Deployment to the server
 
