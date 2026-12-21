@@ -9,6 +9,14 @@ image:
   digest: {}
   pullPolicy: IfNotPresent
 
+# Applies to every service deployment.
+rollout:
+  # Without progress for this long the rollout counts as failed (Argo CD:
+  # Degraded). Must exceed the startup probe's 300 s, which the KPI service
+  # may need to replay the streams.
+  progressDeadlineSeconds: 360
+  revisionHistoryLimit: 3
+
 # Scenario file inside the images.
 scenario: normal-week
 

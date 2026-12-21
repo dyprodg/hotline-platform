@@ -7,7 +7,10 @@ metadata:
     {{- include "hp.selector" (list . "kpi-service") | nindent 4 }}
 spec:
   replicas: {{ .Values.kpiService.replicas }}
+  progressDeadlineSeconds: {{ .Values.rollout.progressDeadlineSeconds }}
+  revisionHistoryLimit: {{ .Values.rollout.revisionHistoryLimit }}
   strategy:
+    type: RollingUpdate
     rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
   selector:
     matchLabels:
