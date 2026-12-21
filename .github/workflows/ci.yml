@@ -171,6 +171,12 @@ jobs:
           helm lint "$chart" --strict -f "$chart/values-ci.yaml"
           helm template hp "$chart" --set ingress.enabled=true | kubeconform -strict -summary -kubernetes-version 1.35.0 -
           helm template hp "$chart" -f "$chart/values-ci.yaml" | kubeconform -strict -summary -kubernetes-version 1.35.0 -
+          helm lint "$chart" --strict -f "$chart/values-orion.yaml"
+          helm template hp "$chart" -f "$chart/values-orion.yaml" > /tmp/orion.yaml
+          kubeconform -strict -summary -kubernetes-version 1.35.0 /tmp/orion.yaml
+          if grep -E '^ +image: ' /tmp/orion.yaml | grep -vE '@sha256:[0-9a-f]{64}$'; then
+            echo "the demo server would run an image that is not pinned by digest"; exit 1
+          fi
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build images (from the cache of the Container job)
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0

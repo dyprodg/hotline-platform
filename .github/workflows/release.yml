@@ -2,11 +2,15 @@ name: Release images
 
 # Every change on main and every version tag publishes one image per
 # service to GHCR, with an SBOM and build provenance, signed keylessly with
-# cosign. Deployments pin images by the digests in the job summary.
+# cosign. A second job then proposes the new digests for the demo server as a
+# pull request; nothing is deployed until that is merged.
 on:
   push:
     branches: [main]
     tags: ["v*"]
+    # Merging a digest bump must not build new images, or every bump would
+    # cause the next one. Tags are not affected by path filters.
+    paths-ignore: [deploy/helm/hotline-platform/values-orion.yaml]
   workflow_dispatch:
 
 permissions:
@@ -24,6 +28,9 @@ jobs:
       contents: read
       packages: write # push to ghcr.io
       id-token: write # keyless signing with the workflow identity
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      images: ${{ steps.sign.outputs.images }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,6 +64,7 @@ jobs:
             *.cache-to=type=gha,mode=max
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Sign every image by digest and verify the signature
+        id: sign
         env:
           METADATA: ${{ steps.bake.outputs.metadata }}
           IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/release.yml@${{ github.ref }}
@@ -75,3 +83,79 @@ jobs:
               --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null
             echo "| \`${name%:*}\` | \`${digest}\` |" >> "$GITHUB_STEP_SUMMARY"
           done
+          # Only signed and verified images get this far. The full metadata
+          # holds the provenance and is too large for a job output.
+          images=$(jq -c 'map_values(objects | {"image.name": ."image.name", "containerimage.digest": ."containerimage.digest"})' <<<"$METADATA")
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+
+  bump:
+    name: Bump digests
+    needs: publish
+    # A manual run on another branch publishes images but never deploys them.
+    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read # the pull request uses its own token, see below
+    env:
+      VALUES: deploy/helm/hotline-platform/values-orion.yaml
+      VERSION: ${{ needs.publish.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Write the digests into the demo-server values
+        id: bump
+        env:
+          IMAGES: ${{ needs.publish.outputs.images }}
+        run: |
+          scripts/bump-digests.sh --metadata - <<<"$IMAGES"
+          if git diff --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Digests for $VERSION are already pinned." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Digest bump ($VERSION)"
+            echo '```diff'
+            git diff
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the updated values, also when no pull request can be opened
+        if: steps.bump.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: values-orion
+          path: ${{ env.VALUES }}
+          retention-days: 30
+      # The workflow token is read-only and pull requests it opens do not start
+      # CI, so the required checks would never run. RELEASE_PR_TOKEN is
+      # optional: a fine-grained token for this repository only, with contents
+      # and pull requests set to read and write. main stays protected.
+      - name: Open a pull request with the new digests
+        if: steps.bump.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::notice::RELEASE_PR_TOKEN is not set; the updated values are attached to this run"
+            echo "No pull request: \`RELEASE_PR_TOKEN\` is not set. Commit the \`values-orion\` artifact as \`$VALUES\` in a pull request to deploy." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          branch="chore/bump-digests-${VERSION}"
+          title="chore: deploy images ${VERSION}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -m "$title" -- "$VALUES"
+          gh auth setup-git
+          # Force only ever replaces this bump branch when the run is repeated.
+          git push --force origin "HEAD:refs/heads/${branch}"
+          url=$(gh pr list --head "$branch" --base main --state open --json url --jq '.[0].url // ""')
+          if [[ -z "$url" ]]; then
+            url=$(gh pr create --base main --head "$branch" --title "$title" \
+              --body "Pins the images published, signed and verified by ${RUN_URL}. Merging deploys them through Argo CD; reverting this pull request rolls back.")
+          fi
+          echo "Pull request: $url" >> "$GITHUB_STEP_SUMMARY"

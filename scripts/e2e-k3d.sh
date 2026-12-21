@@ -4,6 +4,8 @@
 #   2. plays the outage scenario and checks every event reaches the public API
 #   3. checks the network policies: only labelled clients reach NATS
 #   4. restarts the KPI service and checks it rebuilds the same figures
+#   5. upgrades to a broken image and checks Helm rolls back on its own while
+#      the API keeps answering
 #
 #   VERSION=ci scripts/e2e-k3d.sh
 #
@@ -32,9 +34,12 @@ cleanup() {
   if [[ $status -ne 0 ]]; then
     log "Failure: cluster state"
     kubectl -n "$NS" get pods,svc,networkpolicy -o wide || true
+    helm -n "$NS" history "$RELEASE" || true
     kubectl -n "$NS" logs -l app.kubernetes.io/instance="$RELEASE" --all-containers --tail 30 --prefix || true
   fi
   [[ -n "${PF_PID:-}" ]] && kill "$PF_PID" 2>/dev/null || true
+  [[ -n "${POLL_PID:-}" ]] && kill "$POLL_PID" 2>/dev/null || true
+  [[ -n "${POLL_LOG:-}" ]] && rm -f "$POLL_LOG"
   if [[ "${KEEP_CLUSTER:-0}" != 1 ]]; then
     k3d cluster delete "$CLUSTER" >/dev/null 2>&1 || true
   fi
@@ -62,9 +67,9 @@ expected=$(docker run --rm "${REGISTRY}/hotline-sim:${VERSION}" run \
 echo "$expected events"
 
 log "Install chart"
-helm upgrade --install "$RELEASE" "$CHART" -n "$NS" --create-namespace \
-  -f "$CHART/values-ci.yaml" --set image.tag="$VERSION" --set scenario="$SCENARIO" \
-  --wait --timeout 5m
+chart_args=("$RELEASE" "$CHART" -n "$NS"
+  -f "$CHART/values-ci.yaml" --set image.tag="$VERSION" --set scenario="$SCENARIO")
+helm upgrade --install "${chart_args[@]}" --create-namespace --wait --timeout 5m
 kubectl -n "$NS" get pods -o wide
 
 api_events() {
@@ -120,6 +125,68 @@ log "KPI service is stateless: a restart rebuilds the same figures"
 kubectl -n "$NS" rollout restart "deploy/${RELEASE}-kpi-service"
 kubectl -n "$NS" rollout status "deploy/${RELEASE}-kpi-service" --timeout=180s
 port_forward
+wait_for_events
+
+log "A broken release rolls back on its own"
+wallboard_pods() { # name and restarts of every pod that is not being deleted
+  kubectl -n "$NS" get pods -l "app.kubernetes.io/name=wallboard-api" -o json |
+    jq -c '[.items[] | select(.metadata.deletionTimestamp == null)
+      | "\(.metadata.name) \([.status.containerStatuses[]?.restartCount] | add)"] | sort'
+}
+poll_api() {
+  while true; do
+    if curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:18080/api/v1/snapshot 2>/dev/null; then
+      echo ok
+    else
+      echo failed
+    fi
+    sleep 0.5
+  done
+}
+good_revision=$(helm -n "$NS" history "$RELEASE" -o json | jq '.[-1].revision')
+good_manifest=$(helm -n "$NS" get manifest "$RELEASE")
+good_pods=$(wallboard_pods)
+POLL_LOG=$(mktemp)
+poll_api >"$POLL_LOG" &
+POLL_PID=$!
+
+# A digest that does not exist. The simulator is left out: it is recreated
+# rather than rolled, and would publish the scenario a second time.
+broken=sha256:0000000000000000000000000000000000000000000000000000000000000000
+if helm upgrade "${chart_args[@]}" --rollback-on-failure --timeout 60s \
+  --set "image.digest.event-gateway=$broken" \
+  --set "image.digest.kpi-service=$broken" \
+  --set "image.digest.wallboard-api=$broken"; then
+  echo "the broken release was accepted"
+  exit 1
+fi
+
+helm -n "$NS" history "$RELEASE"
+helm -n "$NS" history "$RELEASE" -o json | jq -e --argjson good "$good_revision" '
+  .[-2].revision == $good + 1 and .[-2].status == "failed" and
+  .[-1].revision == $good + 2 and .[-1].status == "deployed"' >/dev/null ||
+  { echo "expected a failed revision followed by a deployed rollback"; exit 1; }
+helm -n "$NS" get manifest "$RELEASE" --revision "$((good_revision + 1))" | grep "wallboard-api@$broken" ||
+  { echo "the failed revision did not contain the broken image"; exit 1; }
+[[ "$(helm -n "$NS" get manifest "$RELEASE")" == "$good_manifest" ]] ||
+  { echo "the rollback did not restore the previous manifest"; exit 1; }
+
+for s in "${SERVICES[@]}"; do
+  kubectl -n "$NS" rollout status "deploy/${RELEASE}-${s}" --timeout=60s
+done
+for _ in $(seq 1 30); do
+  [[ "$(wallboard_pods)" == "$good_pods" ]] && break
+  sleep 1
+done
+[[ "$(wallboard_pods)" == "$good_pods" ]] ||
+  { echo "wallboard pods changed: $good_pods -> $(wallboard_pods)"; exit 1; }
+
+kill "$POLL_PID" 2>/dev/null || true
+POLL_PID=""
+answered=$(grep -c '^ok$' "$POLL_LOG" || true)
+failed=$(grep -c '^failed$' "$POLL_LOG" || true)
+echo "API during the broken release: $answered requests answered, $failed failed"
+[[ "$answered" -gt 0 && "$failed" -eq 0 ]]
 wait_for_events
 
 log "All end-to-end checks passed"

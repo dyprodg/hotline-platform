@@ -1,4 +1,5 @@
-# Exactly one publisher: Recreate, never two pods at once.
+# Exactly one publisher: Recreate, never two pods at once. The price: a broken
+# simulator image stops new events until it is reverted; the API keeps serving.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -8,6 +9,8 @@ metadata:
     {{- include "hp.selector" (list . "simulator") | nindent 4 }}
 spec:
   replicas: 1
+  progressDeadlineSeconds: {{ .Values.rollout.progressDeadlineSeconds }}
+  revisionHistoryLimit: {{ .Values.rollout.revisionHistoryLimit }}
   strategy:
     type: Recreate
   selector:

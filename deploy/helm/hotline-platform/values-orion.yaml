@@ -1,4 +1,12 @@
-# The demo server. Images are pinned by digest by the release workflow.
+# The demo server. Argo CD deploys exactly these images.
+image:
+  # Written by scripts/bump-digests.sh in the release workflow. Every service
+  # the chart deploys must be listed; CI fails if one is not pinned.
+  digest:
+    simulator: sha256:c31880d70d20cc4abaa9a930f0ad5853cf2619e47149bba50d380f1a87899105
+    event-gateway: sha256:8a7a802fe1e233a1d0cd0c78d733d82a5376cd85dc44ae7babf104f584ac0f9a
+    kpi-service: sha256:2883fe9158b9b0fc74de0b7d1ca6b73b10fddaf3c5317ecf9b0eb004a4f43534
+    wallboard-api: sha256:fe809f0b0d62c31411e19ab78ae9f2a93f00416d0134ba9424a9ff2c75dd20bd
 ingress:
   enabled: true
   className: traefik
