@@ -110,9 +110,23 @@ capabilities and the default seccomp profile. Network policies deny all
 ingress by default and open only the paths in the diagram; the end-to-end
 test checks that a pod without the client label cannot reach NATS.
 
+## The AWS side
+
+`eventbridge-bridge` reads the validated stream and calls `PutEvents` in
+batches of ten. Rules on the bus route by detail-type: conversation events
+to one SQS queue, agent events to another, each with a dead-letter queue.
+The data lake bucket is private, encrypted, versioned and TLS-only.
+Terraform for all of it lives in `infra/terraform`: a module and one
+environment per target. `envs/local` points every endpoint at MiniStack, an
+MIT-licensed AWS emulator, so nothing costs money.
+
+The bridge publishes under its own source (`hotline.simulator`), because
+sources starting with `aws.` are reserved for AWS and its partners. It keeps
+detail-type and detail unchanged, so the same rules serve a real Genesys
+partner bus: pass its name as `event_bus_name`.
+
 ## Next
 
-Terraform builds the AWS side (EventBridge, SQS, S3) against an emulator
-locally and against real AWS where it is free. Argo CD deploys the chart
+The ingest service writes the queues into the data lake. Argo CD deploys the chart
 from this repository to the demo server. The status of each item is in
 [roadmap.md](roadmap.md).

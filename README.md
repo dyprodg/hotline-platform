@@ -32,7 +32,8 @@ flowchart LR
 | --- | --- |
 | Simulation core, event contract, KPIs, CLI, CI | in review (pull request #1) |
 | Services with NATS and gRPC, Helm chart, k3d end-to-end test | in review (pull request #2) |
-| Terraform against an AWS emulator, Argo CD | next |
+| Terraform for EventBridge, SQS and S3 against an emulator, bridge service | in review (pull request #3) |
+| Argo CD, deployment to the server | next |
 | AWS event platform in an emulator, data lake, browser report | planned |
 | Live monitoring on the stream, wallboard, alerting | planned |
 | Secrets via Sealed Secrets, rotation without downtime | planned, see [ADR 0004](docs/adr/0004-secrets.md) |
@@ -83,6 +84,16 @@ make down
 By default the simulator plays the current week in step with the clock.
 `FOLLOW_CLOCK=false SPEED=600 make up` plays a week in about 17 minutes.
 
+### With the AWS side, locally
+
+Requires Terraform and the AWS CLI. Everything runs against MiniStack, a
+local AWS emulator; no AWS account is needed:
+
+```sh
+make images
+scripts/e2e-aws.sh     # applies infra/terraform/envs/local, plays a scenario, checks every event in SQS
+```
+
 ## Scenarios
 
 | File | Story |
@@ -109,6 +120,7 @@ visible. See [docs/scenarios.md](docs/scenarios.md).
 | `internal/platform` | Logging, configuration, health, readiness, metrics |
 | `proto/`, `gen/` | gRPC contract and generated code |
 | `deploy/helm/` | Helm chart |
+| `infra/terraform/` | AWS side: module and environments |
 | `scripts/` | Smoke and end-to-end tests, repository settings |
 | `internal/scenario` | Scenario format, loading with `extends`, validation |
 | `internal/sim` | Discrete-event engine and the contact-center model |

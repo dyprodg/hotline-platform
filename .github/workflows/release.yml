@@ -1,0 +1,77 @@
+name: Release images
+
+# Every change on main and every version tag publishes one image per
+# service to GHCR, with an SBOM and build provenance, signed keylessly with
+# cosign. Deployments pin images by the digests in the job summary.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write # push to ghcr.io
+      id-token: write # keyless signing with the workflow identity
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            echo "version=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=sha-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push with SBOM and provenance
+        id: bake
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        with:
+          push: true
+          sbom: true
+          provenance: mode=max
+          set: |
+            *.args.VERSION=${{ steps.version.outputs.version }}
+            *.cache-from=type=gha
+            *.cache-to=type=gha,mode=max
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign every image by digest and verify the signature
+        env:
+          METADATA: ${{ steps.bake.outputs.metadata }}
+          IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/release.yml@${{ github.ref }}
+        run: |
+          {
+            echo "### Published images (${{ steps.version.outputs.version }})"
+            echo '| Image | Digest |'
+            echo '| --- | --- |'
+          } >> "$GITHUB_STEP_SUMMARY"
+          jq -r 'to_entries[] | select(.value."containerimage.digest") | "\(.value."image.name" | split(",")[0])\t\(.value."containerimage.digest")"' <<<"$METADATA" |
+          while IFS=$'\t' read -r name digest; do
+            ref="${name%:*}@${digest}"
+            cosign sign --yes "$ref"
+            cosign verify "$ref" \
+              --certificate-identity "$IDENTITY" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null
+            echo "| \`${name%:*}\` | \`${digest}\` |" >> "$GITHUB_STEP_SUMMARY"
+          done
