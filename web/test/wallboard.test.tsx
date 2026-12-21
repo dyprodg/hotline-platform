@@ -134,6 +134,18 @@ describe("connect", () => {
     expect(types()).toEqual(["connected"]);
   });
 
+  it("sends the browser to the login when the session has ended, without retrying", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { pathname: "/report", search: "?day=2", assign });
+    fetchMock.mockImplementation(async () => new Response('{"error":"authentication required"}', { status: 401 }));
+    await start();
+    expect(assign).toHaveBeenCalledWith("/login?next=%2Freport%3Fday%3D2");
+    await vi.advanceTimersByTimeAsync(10 * QUIET_MS);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(FakeEventSource.all).toHaveLength(0);
+    expect(types()).toEqual([]);
+  });
+
   it("reconnects after an error, with growing pauses and one stream at a time", async () => {
     await start();
     fetchMock.mockRejectedValue(new TypeError("network"));

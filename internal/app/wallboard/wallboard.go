@@ -7,10 +7,13 @@ package wallboard
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +38,8 @@ type Config struct {
 	PushInterval time.Duration
 	// WebDir holds the built front end. Empty or missing: API only.
 	WebDir string
+	// Auth switches on the login. Off when Auth.UsersFile is empty.
+	Auth AuthConfig
 }
 
 // FromEnv reads the configuration.
@@ -51,6 +56,7 @@ func FromEnv(c *platform.Config) Config {
 		MaxClients:     500,
 		PushInterval:   c.Duration("PUSH_INTERVAL", time.Second),
 		WebDir:         c.String("WEB_DIR", "/web"),
+		Auth:           authFromEnv(c),
 	}
 }
 
@@ -60,6 +66,7 @@ type Service struct {
 	log   *slog.Logger
 	ready *platform.Ready
 	web   static
+	auth  *Auth // nil: no login
 
 	mu      sync.Mutex
 	latest  []byte
@@ -67,29 +74,49 @@ type Service struct {
 
 	clientsGauge prometheus.Gauge
 	pushes       prometheus.Counter
+	lastPush     prometheus.Gauge
+	responses    *prometheus.CounterVec
 }
 
-// New returns a service.
-func New(cfg Config, log *slog.Logger, reg prometheus.Registerer, ready *platform.Ready) *Service {
+// New returns a service. It fails only when the login is configured but its
+// files are missing or invalid.
+func New(cfg Config, log *slog.Logger, reg prometheus.Registerer, ready *platform.Ready) (*Service, error) {
 	s := &Service{
 		cfg: cfg, log: log, ready: ready,
 		clients:      map[chan []byte]struct{}{},
 		clientsGauge: prometheus.NewGauge(prometheus.GaugeOpts{Name: "hotline_wallboard_stream_clients", Help: "Open event streams."}),
 		pushes:       prometheus.NewCounter(prometheus.CounterOpts{Name: "hotline_wallboard_snapshots_received_total", Help: "Snapshots received from the KPI service."}),
+		lastPush: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name: "hotline_wallboard_last_snapshot_timestamp_seconds", Help: "Wall-clock time of the newest snapshot from the KPI service, Unix seconds.",
+		}),
+		responses: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "hotline_wallboard_http_responses_total", Help: "HTTP responses of the public port, by status class.",
+		}, []string{"code"}),
 	}
-	reg.MustRegister(s.clientsGauge, s.pushes)
+	for _, c := range []string{"2xx", "3xx", "4xx", "5xx"} {
+		s.responses.WithLabelValues(c)
+	}
+	reg.MustRegister(s.clientsGauge, s.pushes, s.lastPush, s.responses)
+	auth, err := NewAuth(cfg.Auth, log, reg)
+	if err != nil {
+		return nil, err
+	}
+	s.auth = auth
 	web, err := loadStatic(cfg.WebDir)
 	if err != nil {
 		log.Error("front end unavailable, serving the API only", "err", err)
 	}
 	s.web = web
 	log.Info("front end", "dir", cfg.WebDir, "files", len(web))
-	return s
+	return s, nil
 }
 
 // Run keeps the upstream watch open until ctx ends, reconnecting with
 // backoff.
 func (s *Service) Run(ctx context.Context) error {
+	if s.auth != nil {
+		go s.auth.Run(ctx)
+	}
 	conn, err := grpc.NewClient(s.cfg.KPIAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		return err
@@ -135,6 +162,7 @@ func (s *Service) watch(ctx context.Context, client kpiv1.KPIServiceClient) (boo
 
 func (s *Service) publish(b []byte) {
 	s.pushes.Inc()
+	s.lastPush.SetToCurrentTime()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.latest = b
@@ -156,9 +184,74 @@ func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/snapshot", s.snapshot)
 	mux.HandleFunc("GET /api/v1/stream", s.stream)
+	mux.HandleFunc("GET /api/v1/session", s.session)
 	mux.Handle("GET /", s.web)
-	return s.secure(mux)
+	var h http.Handler = mux
+	if s.auth != nil {
+		h = s.auth.Wrap(h)
+	}
+	return s.count(s.secure(h))
 }
+
+// session tells the front end whether a login is in use and who is signed
+// in. Without a session the login middleware has already answered 401.
+func (s *Service) session(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	body := map[string]any{"auth": s.auth != nil}
+	if u := UserFrom(r.Context()); u != "" {
+		body["user"] = u
+	}
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+// count records the status class of every response.
+func (s *Service) count(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sw := &statusWriter{ResponseWriter: w}
+		defer func() {
+			code := sw.code
+			if code == 0 {
+				code = http.StatusOK
+			}
+			s.responses.WithLabelValues(strconv.Itoa(code/100) + "xx").Inc()
+		}()
+		next.ServeHTTP(sw, r)
+	})
+}
+
+// statusWriter remembers the status code. Unwrap keeps Flush and deadlines
+// working through http.ResponseController; ReadFrom keeps sendfile.
+type statusWriter struct {
+	http.ResponseWriter
+	code int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	if w.code == 0 {
+		w.code = code
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	if w.code == 0 {
+		w.code = http.StatusOK
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *statusWriter) ReadFrom(r io.Reader) (int64, error) {
+	if w.code == 0 {
+		w.code = http.StatusOK
+	}
+	if rf, ok := w.ResponseWriter.(io.ReaderFrom); ok {
+		return rf.ReadFrom(r)
+	}
+	return io.Copy(w.ResponseWriter, r)
+}
+
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (s *Service) secure(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

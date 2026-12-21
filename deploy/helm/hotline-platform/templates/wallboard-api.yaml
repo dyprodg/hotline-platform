@@ -32,6 +32,18 @@ spec:
             - {name: HTTP_ADDR, value: ":8080"}
             - {name: OPS_ADDR, value: ":8081"}
             - {name: LOG_LEVEL, value: {{ .Values.logLevel | quote }}}
+            {{- with .Values.wallboardApi.auth }}
+            {{- if .enabled }}
+            # Secrets are files, read again every 30 s: a rotated Secret
+            # needs no restart (docs/adr/0004-secrets.md).
+            - {name: AUTH_USERS_FILE, value: /etc/hotline/auth/users}
+            - {name: AUTH_SESSION_KEY_FILE, value: /etc/hotline/auth/session-key}
+            - {name: AUTH_PREVIOUS_SESSION_KEY_FILE, value: /etc/hotline/auth/previous-session-key}
+            - {name: AUTH_SESSION_TTL, value: {{ .sessionTTL | quote }}}
+            - {name: AUTH_COOKIE_SECURE, value: {{ .cookieSecure | quote }}}
+            - {name: AUTH_PROXY_HOPS, value: {{ .proxyHops | quote }}}
+            {{- end }}
+            {{- end }}
           ports:
             - {name: http, containerPort: 8080}
             - {name: ops, containerPort: 8081}
@@ -39,6 +51,18 @@ spec:
           resources:
             {{- toYaml .Values.wallboardApi.resources | nindent 12 }}
           {{- include "hp.probes" . | nindent 10 }}
+          {{- if .Values.wallboardApi.auth.enabled }}
+          volumeMounts:
+            - {name: auth, mountPath: /etc/hotline/auth, readOnly: true}
+          {{- end }}
+      {{- if .Values.wallboardApi.auth.enabled }}
+      volumes:
+        # The whole Secret, so previous-session-key may come and go.
+        - name: auth
+          secret:
+            secretName: {{ .Values.wallboardApi.auth.secretName }}
+            defaultMode: 0440
+      {{- end }}
 ---
 apiVersion: v1
 kind: Service

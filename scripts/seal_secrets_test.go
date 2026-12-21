@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"math/big"
@@ -197,6 +198,94 @@ func TestSealSecretsRotation(t *testing.T) {
 
 	s.mustRun(t, second.env(t), "--drop-previous")
 	wantKeys(t, s.read(t, "nats-public-keys.yaml"), second, nil)
+}
+
+// unsealData decrypts any sealed file and returns the Secret's data.
+func (s *sealer) unsealData(t *testing.T, file string) (name string, data map[string][]byte) {
+	t.Helper()
+	cmd := exec.Command("./kubeseal.sh", "--recovery-unseal", "--recovery-private-key", s.key)
+	cmd.Stdin = strings.NewReader(s.read(t, file))
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("unseal: %v: %s", err, stderr.String())
+	}
+	var secret struct {
+		Metadata struct{ Name string }
+		Data     map[string][]byte
+	}
+	if err := json.Unmarshal(out, &secret); err != nil {
+		t.Fatal(err)
+	}
+	return secret.Metadata.Name, secret.Data
+}
+
+func randomKey(t *testing.T) string {
+	t.Helper()
+	b := make([]byte, 36)
+	if _, err := rand.Read(b); err != nil {
+		t.Fatal(err)
+	}
+	return base64.StdEncoding.EncodeToString(b)
+}
+
+// A users line as scripts/dashboard-user writes it; the hash is a dummy.
+const dashboardUsers = "dispo:$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g\n"
+
+// TestSealDashboardLogin seals the login Secret and rotates its session key
+// in two steps, like the NATS keys.
+func TestSealDashboardLogin(t *testing.T) {
+	t.Parallel()
+	s, nats := newSealer(t), newSeeds(t)
+	oldKey, newKey := randomKey(t), randomKey(t)
+	const file = "dashboard-auth.sealed.yaml"
+
+	s.mustRun(t, nats.env(t)) // without DASHBOARD_USERS: no login Secret
+	if _, err := os.Stat(filepath.Join(s.out, file)); !os.IsNotExist(err) {
+		t.Fatal("a login Secret was written without DASHBOARD_USERS")
+	}
+
+	env := append(nats.env(t), "DASHBOARD_USERS="+dashboardUsers, "DASHBOARD_SESSION_KEY="+oldKey)
+	s.mustRun(t, env)
+	name, data := s.unsealData(t, file)
+	if name != "hotline-dashboard-auth" || string(data["users"]) != dashboardUsers || string(data["session-key"]) != oldKey {
+		t.Fatalf("unsealed %s holds %v", name, data)
+	}
+	if _, ok := data["previous-session-key"]; ok {
+		t.Error("a previous key without a rotation")
+	}
+	sealed := s.read(t, file)
+	if strings.Contains(sealed, oldKey) || strings.Contains(sealed, "argon2id") {
+		t.Error("the sealed file contains plaintext")
+	}
+	s.mustRun(t, env)
+	if s.read(t, file) != sealed {
+		t.Error("an unchanged login was sealed again")
+	}
+
+	// Rotation, step one: new key signs, the old one still verifies.
+	env = append(nats.env(t), "DASHBOARD_USERS="+dashboardUsers, "DASHBOARD_SESSION_KEY="+newKey, "DASHBOARD_PREVIOUS_SESSION_KEY="+oldKey)
+	s.mustRun(t, env)
+	if _, data := s.unsealData(t, file); string(data["session-key"]) != newKey || string(data["previous-session-key"]) != oldKey {
+		t.Errorf("rotation: %v", data)
+	}
+	// Step two: the previous key is dropped.
+	s.mustRun(t, env, "--drop-previous")
+	if _, data := s.unsealData(t, file); string(data["session-key"]) != newKey || data["previous-session-key"] != nil {
+		t.Errorf("after --drop-previous: %v", data)
+	}
+
+	for name, bad := range map[string][]string{
+		"short key":        {"DASHBOARD_USERS=" + dashboardUsers, "DASHBOARD_SESSION_KEY=short"},
+		"no key":           {"DASHBOARD_USERS=" + dashboardUsers},
+		"plain password":   {"DASHBOARD_USERS=dispo:secret", "DASHBOARD_SESSION_KEY=" + newKey},
+		"previous=current": {"DASHBOARD_USERS=" + dashboardUsers, "DASHBOARD_SESSION_KEY=" + newKey, "DASHBOARD_PREVIOUS_SESSION_KEY=" + newKey},
+	} {
+		if _, err := s.run(t, append(nats.env(t), bad...)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
 }
 
 func TestSealSecretsRejects(t *testing.T) {

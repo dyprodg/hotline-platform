@@ -47,6 +47,23 @@ jobs:
           go mod tidy -diff
       - name: Unit, contract and plausibility tests (race detector on)
         run: go test -race -covermode=atomic -coverpkg=./... -coverprofile=coverage.out ./...
+      # promtool is built from the pinned Prometheus module; the Go checksum
+      # database verifies it. The race run above skips this evaluation.
+      - name: Alert rules against planted incidents and a quiet normal week (promtool)
+        env:
+          REQUIRE_PROMTOOL: "1"
+          PROMTOOL_VERSION: v0.317.0 # Prometheus 3.17.0
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install "github.com/prometheus/prometheus/cmd/promtool@${PROMTOOL_VERSION}"
+          export PROMTOOL="$RUNNER_TEMP/bin/promtool"
+          "$PROMTOOL" check config deploy/monitoring/prometheus.yaml
+          go test -count=1 -v -run 'TestAlerts|TestRules|TestChart' ./internal/monitoring/ | tee alerts.log
+          {
+            echo '### Alert rules'
+            echo '```'
+            grep -E 'no alert in|within' alerts.log | sed 's/^ *alerts_test.go:[0-9]*: //'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Coverage summary
         run: |
           {
@@ -237,6 +254,17 @@ jobs:
           if grep -E '^ +image: ' /tmp/orion.yaml | grep -vE '@sha256:[0-9a-f]{64}$'; then
             echo "the demo server would run an image that is not pinned by digest"; exit 1
           fi
+          # Stage 6: dashboard login and alert rules, both off by default.
+          if grep -qE 'AUTH_USERS_FILE|kind: PrometheusRule' /tmp/orion.yaml; then
+            echo "the demo server would switch on the login or the alert rules"; exit 1
+          fi
+          on=(--set wallboardApi.auth.enabled=true --set monitoring.rules.enabled=true)
+          helm lint "$chart" --strict "${on[@]}"
+          helm template hp "$chart" "${on[@]}" --set monitoring.rules.kind=ConfigMap | kubeconform -strict -summary -kubernetes-version 1.35.0 -
+          helm template hp "$chart" "${on[@]}" | kubeconform -strict -summary -kubernetes-version 1.35.0 -skip PrometheusRule -
+          if helm template hp "$chart" -f "$chart/values-orion.yaml" --set wallboardApi.auth.enabled=true >/dev/null 2>&1; then
+            echo "the chart switches on the login without the sealed dashboard secret"; exit 1
+          fi
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build images (from the cache of the Container job)
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
@@ -283,6 +311,13 @@ jobs:
         run: |
           dir=infra/terraform/modules/github-oidc
           terraform -chdir="$dir" init -backend=false -input=false >/dev/null
+          terraform -chdir="$dir" validate
+          terraform -chdir="$dir" test
+      # Never applied: waits for the owner's AWS-account decision (ADR 0007).
+      - name: Organization guardrails, Identity Center, time-limited elevation (mocked, no AWS access)
+        run: |
+          dir=infra/terraform/modules/identity-access
+          terraform -chdir="$dir" init -backend=false -input=false -lockfile=readonly >/dev/null
           terraform -chdir="$dir" validate
           terraform -chdir="$dir" test
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1

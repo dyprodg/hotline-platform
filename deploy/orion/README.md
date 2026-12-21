@@ -155,6 +155,62 @@ not need it, because a new public key changes the pod template and rolls the
 deployment by itself; it is for later secrets without such a link. CI does not
 install Reloader.
 
+## Dashboard login
+
+The pages and the API ask for a login once `wallboardApi.auth.enabled` is
+on (`internal/app/wallboard/auth.go`, tests in `auth_test.go` and
+`web/e2e/login.spec.ts`). `/healthz`, `/readyz` and `/metrics` stay on the ops
+port, which is never public. Until the steps below are done, nothing changes
+on the server.
+
+| What | Where | Secret |
+| --- | --- | --- |
+| `DASHBOARD_USERS`: one `name:argon2id-hash` line per person | GitHub environment `production` | yes (hashes only, but keep them private) |
+| `DASHBOARD_SESSION_KEY`: signs session cookies, at least 32 characters | GitHub environment `production` | yes |
+| `DASHBOARD_PREVIOUS_SESSION_KEY`: only during a key rotation | GitHub environment `production` | yes |
+| `dashboard-auth.sealed.yaml` | `deploy/helm/hotline-platform/sealed/orion/` | no (sealed) |
+
+### Switching it on, once
+
+Needs the Secrets bootstrap above (steps 1 to 4) and an image with the
+login: the digest bump that follows the pull request with this section.
+
+1. Create the users and the key. Passwords and keys go straight to GitHub,
+   never into a file or an argument:
+
+   ```sh
+   read -rs PW && printf '%s' "$PW" | go run ./scripts/dashboard-user alice > /tmp/users && unset PW
+   # more people: append further lines the same way, then
+   gh secret set DASHBOARD_USERS --env production < /tmp/users && rm /tmp/users
+   openssl rand -base64 48 | gh secret set DASHBOARD_SESSION_KEY --env production
+   ```
+
+2. Run `Roll out secrets` (action `rotate`) and merge its pull request. It
+   adds `dashboard-auth.sealed.yaml` next to the NATS files.
+3. Set `wallboardApi.auth.enabled: true` in `values-orion.yaml` through a pull
+   request. The chart refuses to render without the sealed file.
+4. Check `proxyHops`: from outside, fail a login twice, then look for the
+   `login failed` lines in `kubectl -n hotline logs deploy/hotline-platform-wallboard-api`.
+   The `client` must be your own public address. If it shows a proxy address,
+   lower or raise `wallboardApi.auth.proxyHops` (Caddy and Traefik: 2);
+   otherwise all visitors share one rate limit.
+
+### Changing users or rotating the session key
+
+- Users: set `DASHBOARD_USERS` again and run `Roll out secrets` with
+  `rotate`. A removed user or a changed password ends that user's sessions.
+- Session key, without logging anybody out:
+  1. `gh secret set DASHBOARD_PREVIOUS_SESSION_KEY --env production` with the
+     current key, then a new `DASHBOARD_SESSION_KEY` as above.
+  2. `Roll out secrets` with `rotate`, merge. New sessions use the new key,
+     existing ones stay valid. The pods pick up the change within about two
+     minutes, without a restart. A session started in those two minutes may
+     meet a pod that does not know the new key yet and ask for one more login.
+  3. After the session lifetime (`sessionTTL`, 12 hours), delete
+     `DASHBOARD_PREVIOUS_SESSION_KEY` and run `drop-previous`, merge.
+- After a leak: skip step 3's wait and run `drop-previous` straight away;
+  everybody signs in again.
+
 ## Tested by
 
 `scripts/e2e-k3d.sh` runs `addons.sh`, seals fresh seeds and rotates all of

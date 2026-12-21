@@ -157,6 +157,20 @@ nav a:hover {
   color: var(--ink);
 }
 
+nav .sign-out {
+  font: inherit;
+  padding: 1rem 0 calc(1rem - 2px);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+nav .sign-out:hover {
+  color: var(--ink);
+}
+
 nav a[aria-current] {
   color: var(--ink);
   border-bottom-color: var(--accent);

@@ -16,7 +16,7 @@ Legend: ✅ done · 🔨 in progress · ⬜ open
 | CLI (`run`, `check`, `validate`, `schema`) | ✅ done | Run and check round trip; check fails on broken events |
 | Container image (distroless, non-root) | ✅ done | CI builds the image and runs it as a smoke test. Not tested on a server yet |
 | CI pipeline (lint, race tests, scenarios, govulncheck, gitleaks, CodeQL) | ✅ done | Runs on every push and pull request |
-| Repository protection (protected `main`, secret scanning, Dependabot, read-only Actions token) | ✅ done | Applied with `scripts/repo-settings.sh`: pull request, linear history and eight green checks required on `main` |
+| Repository protection (protected `main`, secret scanning, Dependabot, read-only Actions token) | ✅ done | Applied with `scripts/repo-settings.sh`: pull request, linear history and eight green checks required on `main`. The script now also requires `Web`; ⬜ owner: run it once after stage 6 is merged |
 
 ## Stage 2: Services on Kubernetes (pull requests #2 and #3)
 
@@ -53,23 +53,33 @@ Legend: ✅ done · 🔨 in progress · ⬜ open
 | Rotation on the server | ⬜ owner only: after the bootstrap | One rotation through the workflow; Argo CD stays `Healthy`, the API answers throughout |
 | AWS access through OIDC, no stored keys | 🔨 Terraform module merged (#7), never applied; ⬜ owner only: needs an AWS account | Now: `terraform validate` and `terraform test` with a mocked provider. Then: CI job assumes the role without any AWS secret |
 
-## Stage 5: Front end and analytics
+## Stage 5: Front end and analytics (pull request #8)
 
 Design: [ADR 0006](adr/0006-front-end.md). The `Web` job in CI runs every
 test named here.
 
 | Item | Status | How it is tested |
 | --- | --- | --- |
-| Parquet export from `hotline-sim run -parquet`, key figures as JSON with `-kpis` | 🔨 PR open | `TestParquetReproducesTheKPIs` reads the file back and recomputes every figure (total, per queue, per day, per day and queue) from the rows alone: equal to `internal/kpi` for two scenarios. `TestParquetIsReproducible` |
-| Browser report (Parquet + DuckDB-WASM, self-hosted) in the website's look | 🔨 PR open | Vitest runs the KPI SQL in the real DuckDB on hand-checked rows. Playwright loads the Go-generated week and requires every rendered figure, unfiltered, per day and per queue, to equal the Go KPI JSON; then opens the outage file from disk and rejects broken files. Any request to another server fails the test |
-| Live wallboard served by wallboard-api (no extra pod) | 🔨 PR open | Component tests of the stream reducer, reconnect and backoff. Playwright against the real wallboard handler: first snapshot, live update over SSE, offline with the last figures kept, recovery without reload, a full simulated day at top speed with no layout shift. Go tests for static files, compression, caching, path traversal and a slow SSE client |
-| Accessibility and performance | 🔨 PR open | axe with no violations on both pages, light and dark, desktop and phone, and in the offline state. Lighthouse budgets: performance ≥ 0.9, accessibility, best practices and SEO 1.0, CLS ≤ 0.05 |
+| Parquet export from `hotline-sim run -parquet`, key figures as JSON with `-kpis` | ✅ done (#8) | `TestParquetReproducesTheKPIs` reads the file back and recomputes every figure (total, per queue, per day, per day and queue) from the rows alone: equal to `internal/kpi` for two scenarios. `TestParquetIsReproducible` |
+| Browser report (Parquet + DuckDB-WASM, self-hosted) in the website's look | ✅ done (#8) | Vitest runs the KPI SQL in the real DuckDB on hand-checked rows. Playwright loads the Go-generated week and requires every rendered figure, unfiltered, per day and per queue, to equal the Go KPI JSON; then opens the outage file from disk and rejects broken files. Any request to another server fails the test |
+| Live wallboard served by wallboard-api (no extra pod) | ✅ done (#8) | Component tests of the stream reducer, reconnect and backoff. Playwright against the real wallboard handler: first snapshot, live update over SSE, offline with the last figures kept, recovery without reload, a full simulated day at top speed with no layout shift. Go tests for static files, compression, caching, path traversal and a slow SSE client |
+| Accessibility and performance | ✅ done (#8) | axe with no violations on both pages, light and dark, desktop and phone, and in the offline state. Lighthouse budgets: performance ≥ 0.9, accessibility, best practices and SEO 1.0, CLS ≤ 0.05 |
 | Front end on the server | ⬜ with the next digest bump and the owner's proxy block | `scripts/e2e-k3d.sh` and `scripts/smoke-compose.sh` require the pages and the sample from the image |
 
 ## Stage 6: Access and monitoring
 
-| Item | Status | How it will be tested |
+Design: [ADR 0007](adr/0007-access.md) for AWS access,
+[docs/monitoring.md](monitoring.md) for metrics, alerts and runbooks. Login
+setup on the server: [Dashboard login](../deploy/orion/README.md#dashboard-login).
+
+| Item | Status | How it is tested |
 | --- | --- | --- |
-| Login for the dashboards (no public admin surfaces) | ⬜ | Tests for unauthenticated access, session expiry, rate limits |
-| AWS Organization, IAM Identity Center, time-limited role requests | ⬜ | Request, approval, expiry and audit log checked end to end |
-| Monitoring on the event stream, alerts | ⬜ | Planted incidents must raise alerts within a set time |
+| Login for the dashboards: Argon2id passwords, HMAC-signed session cookie (HttpOnly, SameSite=Lax, Secure, `__Host-`), expiry, logout, per-address rate limit, cross-origin check; health, readiness and metrics stay on the ops port | 🔨 PR open | `internal/app/wallboard/auth_test.go`: API 401 and page redirect without a session, cookie flags, wrong password, expiry, tampered cookies, key rotation (old session valid while the previous key is listed, rejected once it is dropped), password change ends sessions, logout, 429 with `Retry-After` (also behind proxies), cross-origin refusal, open-redirect guard. Playwright (`login.spec.ts`) against the real handler with the login on: redirect, axe on the login page light and dark, error state, sign in and out, an ended session returns to the login. Login off: all earlier tests unchanged |
+| Login secrets sealed and rotated like the NATS keys | 🔨 PR open | `TestSealDashboardLogin`: sealed and decrypted with a throwaway key, nothing in plaintext, unchanged input not resealed, two-step key rotation. CI renders the chart with the login on and requires it to refuse a missing sealed Secret |
+| Login on the server | ⬜ owner only: off in `values-orion.yaml` until the secrets bootstrap, `DASHBOARD_*` secrets and the proxy block | Sign in through the public host; a wrong password from outside is logged with the real client address |
+| AWS Organization guardrails (SCPs), IAM Identity Center permission sets (read-only PT4H, operator PT1H), time-limited elevation with an Object Lock audit log | 🔨 PR open, never applied | `terraform validate` and 14 `terraform test` runs with a mocked provider in the `AWS` job: SCP statements, session limits (longer ones rejected), no AdministratorAccess, only read-only assigned permanently, audit bucket in compliance mode with KMS and versioning, table encrypted with point-in-time recovery, no `*` principal, elevated role at most one hour and only for the executor |
+| Request, approval, expiry, audit log | 🔨 PR open (simulated) | `internal/access`: request to approval to grant to expiry, self-approval and non-approvers refused, over-long requests refused, pending requests lapse, early revoke, hash-chained audit log detects edits, inserts, removals and reordering |
+| AWS access in a real account | ⬜ owner only: needs the AWS-account decision | Apply the module, request and approve elevation once, find each step in the audit bucket |
+| Metrics on the event stream (lag, dead letters, contacts by outcome, logins, HTTP status) | 🔨 PR open | `TestRulesUseRealMetrics` builds every service and requires every metric a rule uses to be exported |
+| Alerts: no events, dead letters, backlog, outage surge, abandon rate, service level, target down or missing, wallboard 5xx, login rate limit | 🔨 PR open | `TestAlertsFireOnPlantedIncidents` (CI `Test` job, promtool from the pinned Prometheus module): the normal week raises no alert; for ten planted incidents (grid outage and billing run from the scenarios, eight more on top of the normal week) nothing fires before the start and exactly the expected alert fires within its stated time. Every alert needs a runbook entry and an incident |
+| Prometheus on the server | ⬜ owner decision: not installed by default (8 GiB budget); rules ship with the chart, off by default | `helm template` with `monitoring.rules.enabled` passes kubeconform; `promtool check config` on `deploy/monitoring/prometheus.yaml` |

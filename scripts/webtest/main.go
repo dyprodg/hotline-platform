@@ -8,11 +8,18 @@
 //	POST /test/offline            cut every API connection and refuse new ones
 //	POST /test/online             accept connections again
 //
+// With -auth the login is on: user "demo", the password in
+// WEBTEST_PASSWORD (default "webtest-only-password"), cookies without Secure
+// because the tests use plain HTTP. The secret files live in a temporary
+// directory for the life of the process.
+//
 // It listens on the loopback interface only and is never part of an image.
 package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"flag"
 	"log/slog"
@@ -20,6 +27,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -47,15 +55,16 @@ func main() {
 	port := flag.Int("port", 4173, "port on the loopback interface")
 	web := flag.String("web", "web/dist", "built front end")
 	path := flag.String("scenario", "scenarios/outage.yaml", "scenario to play")
+	withAuth := flag.Bool("auth", false, "require a login")
 	flag.Parse()
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	if err := run(*port, *web, *path, log); err != nil {
+	if err := run(*port, *web, *path, *withAuth, log); err != nil {
 		log.Error("failed", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run(port int, web, path string, log *slog.Logger) error {
+func run(port int, web, path string, withAuth bool, log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	p, err := newPlayer(path)
@@ -72,9 +81,21 @@ func run(port int, web, path string, log *slog.Logger) error {
 	go func() { _ = kpiSrv.Serve(lis) }()
 	defer kpiSrv.Stop()
 
-	svc := wallboard.New(wallboard.Config{
-		KPIAddr: lis.Addr().String(), MaxClients: 50, PushInterval: time.Second, WebDir: web,
-	}, log, prometheus.NewRegistry(), platform.NewReady("starting"))
+	cfg := wallboard.Config{KPIAddr: lis.Addr().String(), MaxClients: 50, PushInterval: time.Second, WebDir: web}
+	if withAuth {
+		dir, err := os.MkdirTemp("", "webtest-auth-")
+		if err != nil {
+			return err
+		}
+		defer func() { _ = os.RemoveAll(dir) }()
+		if cfg.Auth, err = testAuth(dir); err != nil {
+			return err
+		}
+	}
+	svc, err := wallboard.New(cfg, log, prometheus.NewRegistry(), platform.NewReady("starting"))
+	if err != nil {
+		return err
+	}
 	go func() { _ = svc.Run(ctx) }()
 
 	line := &phoneLine{}
@@ -233,4 +254,30 @@ func (l *phoneLine) wrap(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// testAuth writes a users file and a session key for the browser tests.
+func testAuth(dir string) (wallboard.AuthConfig, error) {
+	password := platform.Env("WEBTEST_PASSWORD", "webtest-only-password")
+	hash, err := wallboard.HashPassword(password)
+	if err != nil {
+		return wallboard.AuthConfig{}, err
+	}
+	key := make([]byte, 48)
+	if _, err := rand.Read(key); err != nil {
+		return wallboard.AuthConfig{}, err
+	}
+	cfg := wallboard.AuthConfig{
+		UsersFile:      filepath.Join(dir, "users"),
+		SessionKeyFile: filepath.Join(dir, "session-key"),
+		SessionTTL:     time.Hour,
+		// Generous: several browser tests sign in from the same address. The
+		// limit itself is covered by the Go tests.
+		LoginBurst: 50,
+		LoginEvery: time.Second,
+	}
+	if err := os.WriteFile(cfg.UsersFile, []byte("demo:"+hash+"\n"), 0o600); err != nil {
+		return cfg, err
+	}
+	return cfg, os.WriteFile(cfg.SessionKeyFile, []byte(base64.StdEncoding.EncodeToString(key)), 0o600)
 }

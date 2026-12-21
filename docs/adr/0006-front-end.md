@@ -40,4 +40,9 @@ is public, and nothing may cost money.
   (about 7 MB compressed) loads only on the report page.
 - Updating `@duckdb/duckdb-wasm` may change the engine version; the
   extension path and checksum in `web/scripts/assets.ts` must follow.
-- The pages are public like the API. Login comes with stage 6.
+- The pages are public like the API unless the login is on (stage 6):
+  wallboard-api then serves its own login page at `/login` (no JavaScript,
+  its own stylesheet, CSP `form-action 'self'`) and answers every other path
+  only with a signed session cookie. The front end follows a 401 to the login
+  and shows "Sign out" when `/api/v1/session` names a user. Details:
+  `internal/app/wallboard/auth.go` and `deploy/orion/README.md`.

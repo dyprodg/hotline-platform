@@ -75,6 +75,25 @@ wallboardApi:
   resources:
     requests: {cpu: 10m, memory: 24Mi}
     limits: {memory: 96Mi}
+  # Login for the pages and the API (internal/app/wallboard/auth.go). Off by
+  # default because it needs a Secret; see "Dashboard login" in
+  # deploy/orion/README.md. /healthz, /readyz and /metrics stay on the ops
+  # port without a login.
+  auth:
+    enabled: false
+    # Secret with the keys "users" (lines name:argon2id-hash),
+    # "session-key" and, during a key rotation, "previous-session-key".
+    # The service reads it again every 30 s; no restart needed.
+    secretName: hotline-dashboard-auth
+    # Directory in this chart with dashboard-auth.sealed.yaml from
+    # scripts/seal-secrets.sh. Empty: the Secret is created some other way.
+    sealedDir: ""
+    sessionTTL: 12h
+    # Secure cookies need HTTPS in front; turn off only for plain HTTP tests.
+    cookieSecure: true
+    # Reverse proxies in front that append to X-Forwarded-For. The login
+    # rate limit counts the address the outermost one saw. 0: peer address.
+    proxyHops: 0
 
 ingress:
   enabled: false
@@ -87,5 +106,15 @@ ingress:
 metrics:
   scraperNamespaceLabels:
     kubernetes.io/metadata.name: monitoring
+
+# Alert rules from files/alerts.yaml (a copy of deploy/monitoring/alerts.yaml).
+# Off by default: the demo server runs no Prometheus. kind PrometheusRule
+# needs the Prometheus Operator; ConfigMap suits a plain Prometheus that
+# mounts it as a rule file.
+monitoring:
+  rules:
+    enabled: false
+    kind: PrometheusRule
+    labels: {}
 
 logLevel: info
