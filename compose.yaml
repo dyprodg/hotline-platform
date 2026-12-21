@@ -32,9 +32,6 @@ services:
   simulator:
     <<: *service
     image: ${REGISTRY:-ghcr.io/dyprodg/hotline-platform}/simulator:${VERSION:-dev}
-    # With LOOP=false the simulator exits after one run; restart it only on
-    # failure, and a restart resumes instead of publishing twice.
-    restart: on-failure
     environment:
       <<: *env
       FOLLOW_CLOCK: ${FOLLOW_CLOCK:-true}

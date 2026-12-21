@@ -97,8 +97,11 @@ probe() { # name, labels, expect (open|closed)
   local name=$1 labels=$2 expect=$3 rc=0
   kubectl -n "$NS" run "$name" --image="$BUSYBOX" --image-pull-policy=Never --restart=Never \
     --labels="$labels" --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":65532}}}' \
-    --command -- nc -z -w 5 "${RELEASE}-nats" 4222 >/dev/null
+    --command -- sh -c "nc -w 3 ${RELEASE}-nats 4222 </dev/null | grep -q INFO" >/dev/null
+  # The NATS server greets every client with an INFO line; the probe
+  # succeeds only if it reads that greeting.
   kubectl -n "$NS" wait --for=jsonpath='{.status.phase}'=Succeeded "pod/$name" --timeout=60s >/dev/null 2>&1 || rc=1
+  kubectl -n "$NS" get pod "$name" -o jsonpath='{.status.phase}{"\n"}' || true
   kubectl -n "$NS" delete pod "$name" --wait=false >/dev/null
   if [[ $expect == open && $rc -ne 0 ]] || [[ $expect == closed && $rc -eq 0 ]]; then
     echo "NATS from a pod labelled '$labels': expected $expect"

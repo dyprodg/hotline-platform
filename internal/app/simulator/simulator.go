@@ -37,25 +37,30 @@ type Config struct {
 	// FollowClock moves the scenario to the current week and plays it at
 	// real time. It overrides Speed.
 	FollowClock bool
-	// Loop starts the next run when one ends.
-	Loop      bool
-	Account   string
-	Region    string
-	Division  string
-	Retention time.Duration
+	// Loop starts the next run when one ends. Without it the service stays
+	// up and idle after one run, so an orchestrator does not restart it.
+	Loop bool
+	// ExitWhenDone makes Run return after one run instead of idling. For
+	// tests and batch jobs.
+	ExitWhenDone bool
+	Account      string
+	Region       string
+	Division     string
+	Retention    time.Duration
 }
 
 // FromEnv reads the configuration.
 func FromEnv(c *platform.Config) Config {
 	return Config{
-		Scenario:    c.String("SCENARIO", "/scenarios/normal-week.yaml"),
-		Speed:       c.Float("SPEED", 1),
-		FollowClock: c.Bool("FOLLOW_CLOCK", true),
-		Loop:        c.Bool("LOOP", true),
-		Account:     c.String("AWS_ACCOUNT_ID", "000000000000"),
-		Region:      c.String("AWS_REGION", "eu-central-2"),
-		Division:    c.String("GENESYS_DIVISION_ID", "0b6d1f3a-2c4e-4a8b-9d7f-1e3c5a7b9d20"),
-		Retention:   c.Duration("STREAM_RETENTION", 8*24*time.Hour),
+		Scenario:     c.String("SCENARIO", "/scenarios/normal-week.yaml"),
+		Speed:        c.Float("SPEED", 1),
+		FollowClock:  c.Bool("FOLLOW_CLOCK", true),
+		Loop:         c.Bool("LOOP", true),
+		ExitWhenDone: c.Bool("EXIT_WHEN_DONE", false),
+		Account:      c.String("AWS_ACCOUNT_ID", "000000000000"),
+		Region:       c.String("AWS_REGION", "eu-central-2"),
+		Division:     c.String("GENESYS_DIVISION_ID", "0b6d1f3a-2c4e-4a8b-9d7f-1e3c5a7b9d20"),
+		Retention:    c.Duration("STREAM_RETENTION", 8*24*time.Hour),
 	}
 }
 
@@ -120,7 +125,15 @@ func (s *Service) Run(ctx context.Context) error {
 		if err := s.runOnce(ctx, sc, speed, simAnchor, wallAnchor); err != nil {
 			return err
 		}
-		if !s.cfg.Loop || ctx.Err() != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+		if !s.cfg.Loop {
+			if s.cfg.ExitWhenDone {
+				return nil
+			}
+			s.log.Info("run complete, idling until stopped")
+			<-ctx.Done()
 			return nil
 		}
 	}

@@ -50,7 +50,7 @@ func TestServiceChain(t *testing.T) {
 
 	// 1. The simulator publishes one morning of events.
 	simCfg := simulator.Config{
-		Scenario: scenarioPath, Retention: time.Hour,
+		Scenario: scenarioPath, Retention: time.Hour, ExitWhenDone: true,
 		Account: "000000000000", Region: "eu-central-2", Division: "0b6d1f3a-2c4e-4a8b-9d7f-1e3c5a7b9d20",
 	}
 	runSimulator := func() {
