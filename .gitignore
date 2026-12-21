@@ -1,0 +1,8 @@
+/bin/
+/dist/
+*.ndjson
+coverage.*
+*.test
+.DS_Store
+.env
+.env.*
