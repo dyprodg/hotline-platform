@@ -34,3 +34,12 @@ make check   # lint, tests, every scenario end to end
   request and explain why.
 - A change to the event format follows [docs/events.md](docs/events.md).
 - A decision that is hard to reverse gets an ADR in `docs/adr/`.
+
+## Repository settings
+
+Branch protection, secret scanning, Dependabot and the Actions token
+permissions are kept as code in
+[`scripts/repo-settings.sh`](scripts/repo-settings.sh). Run it once with an
+admin `gh` login; run it again after changing it. `main` needs a pull request
+with all checks green. No approval is required because the project has a
+single maintainer; code owners are still requested as reviewers.
