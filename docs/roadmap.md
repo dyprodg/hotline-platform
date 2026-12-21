@@ -36,9 +36,9 @@ Legend: ✅ done · 🔨 in progress · ⬜ open
 
 | Item | Status | How it will be tested |
 | --- | --- | --- |
-| k3d on the server with hard limits (8 GiB, 4 cores), removable with one command | ⬜ needs go-ahead before install | Install script tested in CI on a fresh VM image first; resource limits checked after install |
-| Argo CD pulls from Git (GitHub has no access to the server) | ⬜ | Change in Git shows up in the cluster without manual steps |
-| Public access only through the existing reverse proxy | ⬜ | External port scan shows only 80/443 open; existing services unaffected |
+| k3d on the server with hard limits (8 GiB, 4 cores), removable with one command | 🔨 PR #4 open, installed on the server | Install script tested in CI on a fresh VM image first; resource limits checked after install |
+| Argo CD pulls from Git (GitHub has no access to the server) | 🔨 PR #4 open, installed, syncs after merge | Change in Git shows up in the cluster without manual steps |
+| Public access only through the existing reverse proxy | ⬜ DNS and proxy block wait for go-ahead | External port scan shows only 80/443 open; existing services unaffected |
 | Release flow: tag, images, Helm version bump, Argo CD sync, health check, automatic rollback | ⬜ | A deliberately broken release must roll back on its own |
 
 ## Stage 4: Secrets and rotation

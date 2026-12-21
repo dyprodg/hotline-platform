@@ -1,0 +1,42 @@
+name: Server install
+
+# Runs the demo-server installer on a fresh runner, so a change to it is
+# proven before it touches the real server.
+on:
+  pull_request:
+    paths: ["deploy/orion/**", ".github/workflows/server-install.yml"]
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Server install
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install
+        run: deploy/orion/install.sh
+      - name: Resource caps and bindings
+        run: |
+          mem=$(docker inspect -f '{{.HostConfig.Memory}}' k3d-hotline-server-0)
+          cpus=$(docker inspect -f '{{.HostConfig.NanoCpus}}' k3d-hotline-server-0)
+          echo "memory limit: $mem, cpu limit: $cpus"
+          [[ "$mem" == "$((8 * 1024 * 1024 * 1024))" ]]
+          [[ "$cpus" == "4000000000" ]]
+          # Nothing from the cluster may listen on a public address.
+          if docker ps --filter name=k3d-hotline --format '{{.Ports}}' | tr ',' '\n' | grep -E '0\.0\.0\.0|:::' ; then
+            echo "a port is published on all interfaces"; exit 1
+          fi
+          docker exec k3d-hotline-server-0 kubectl -n argocd get application hotline-platform
+      - name: Install again (idempotent)
+        run: deploy/orion/install.sh
+      - name: Uninstall
+        run: |
+          deploy/orion/uninstall.sh
+          ! docker ps -a --format '{{.Names}}' | grep -q '^k3d-hotline-'
