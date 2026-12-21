@@ -185,3 +185,43 @@ jobs:
         env:
           VERSION: ci
         run: scripts/e2e-k3d.sh
+
+  aws:
+    name: AWS
+    runs-on: ubuntu-24.04
+    needs: container
+    env:
+      TERRAFORM_VERSION: 1.17.3
+      TERRAFORM_SHA256: c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510
+      CHECKPOINT_DISABLE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Terraform (checksum verified)
+        run: |
+          curl -fsSL -o /tmp/tf.zip "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
+          echo "${TERRAFORM_SHA256}  /tmp/tf.zip" | sha256sum -c -
+          mkdir -p "$HOME/bin" && unzip -q /tmp/tf.zip terraform -d "$HOME/bin"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+      - name: Terraform format and validation
+        run: |
+          terraform fmt -check -recursive infra/terraform
+          for dir in infra/terraform/envs/*/; do
+            terraform -chdir="$dir" init -backend=false -input=false >/dev/null
+            terraform -chdir="$dir" validate
+          done
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build images (from the cache of the Container job)
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        env:
+          VERSION: ci
+        with:
+          load: true
+          set: |
+            *.args.VERSION=${{ github.sha }}
+            *.cache-from=type=gha
+      - name: Apply Terraform to an AWS emulator and follow every event to SQS
+        env:
+          VERSION: ci
+        run: scripts/e2e-aws.sh

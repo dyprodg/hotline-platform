@@ -55,5 +55,30 @@ services:
     depends_on: [kpi-service]
     ports: ["127.0.0.1:8080:8080"]
 
+  # AWS side, only with --profile aws. Terraform creates the bus, rules and
+  # queues in the emulator: see infra/terraform/envs/local.
+  ministack:
+    profiles: [aws]
+    image: ministackorg/ministack:1.4.10@sha256:4767c7a57554184ee8a0eaa7937f9d8e5f5b43659e1dd1bdfc4bf72c91b57ae9
+    ports: ["127.0.0.1:4566:4566"]
+
+  eventbridge-bridge:
+    <<: *service
+    profiles: [aws]
+    image: ${REGISTRY:-ghcr.io/dyprodg/hotline-platform}/eventbridge-bridge:${VERSION:-dev}
+    environment:
+      <<: *env
+      EVENT_BUS_NAME: hotline-local
+      AWS_REGION: eu-central-2
+      AWS_ENDPOINT_URL: http://ministack:4566
+      # Dummy credentials for the emulator only.
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    depends_on:
+      nats:
+        condition: service_healthy
+      ministack:
+        condition: service_started
+
 volumes:
   nats-data:

@@ -28,7 +28,9 @@ Legend: ✅ done · 🔨 in progress · ⬜ open
 | Helm chart: restricted pods, default-deny network policies, disruption budgets | 🔨 PR open | helm lint, kubeconform; CI installs it in a fresh k3d cluster, follows every event to the API, probes the network policies, restarts the KPI service |
 | gRPC contract | 🔨 PR open | buf lint; CI fails if generated code is out of date |
 | Images published to GHCR, signed, with SBOM | ⬜ | Signature verified before deploy |
-| Terraform for the AWS side against an emulator (EventBridge, SQS, S3) | ⬜ | `terraform validate`, tflint; CI applies against the emulator and checks events arrive in SQS |
+| Terraform for the AWS side (event bus, rules, SQS with dead-letter queues, data lake bucket) | 🔨 PR open | `terraform fmt` and `validate`; CI applies it to MiniStack, requires an empty second plan, and requires every conversation and agent event in the right queue with the body intact |
+| eventbridge-bridge service: validated events to EventBridge in batches of ten | 🔨 PR open | Unit test against a failing fake (whole-call and per-entry failures are retried, junk is dropped); covered end to end by the AWS job |
+| Provider lock file for Linux and macOS | ⬜ | Generated in CI with `terraform providers lock` |
 
 ## Stage 3: Deployment to the server
 

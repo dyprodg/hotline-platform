@@ -6,3 +6,10 @@ coverage.*
 .DS_Store
 .env
 .env.*
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
