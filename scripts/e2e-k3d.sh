@@ -19,7 +19,10 @@ RELEASE=hp
 CHART=deploy/helm/hotline-platform
 SCENARIO=outage
 NATS_IMAGE=$(sed -n 's/^  image: \(nats:.*\)$/\1/p' "$CHART/values.yaml")
-BUSYBOX=busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+# Pulled by digest, then tagged locally: an image imported into k3d is found
+# by tag, not by its registry digest.
+BUSYBOX_DIGEST=busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+BUSYBOX=hotline-e2e/busybox:pinned
 SERVICES=(simulator event-gateway kpi-service wallboard-api)
 
 log() { printf '\n== %s\n' "$*"; }
@@ -47,7 +50,8 @@ kubectl wait --for=condition=Ready nodes --all --timeout=120s
 log "Images"
 images=("$NATS_IMAGE" "$BUSYBOX")
 for s in "${SERVICES[@]}"; do images+=("${REGISTRY}/${s}:${VERSION}"); done
-for img in "$NATS_IMAGE" "$BUSYBOX"; do docker image inspect "$img" >/dev/null 2>&1 || docker pull -q "$img"; done
+docker image inspect "$NATS_IMAGE" >/dev/null 2>&1 || docker pull -q "$NATS_IMAGE"
+docker pull -q "$BUSYBOX_DIGEST" && docker tag "$BUSYBOX_DIGEST" "$BUSYBOX"
 k3d image import -c "$CLUSTER" "${images[@]}"
 
 log "Expected event count from the CLI"
