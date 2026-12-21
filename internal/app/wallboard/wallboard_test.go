@@ -13,8 +13,12 @@ import (
 )
 
 func newTestService(maxClients int) *Service {
-	return New(Config{AllowedOrigins: []string{"https://allowed.test"}, MaxClients: maxClients},
+	s, err := New(Config{AllowedOrigins: []string{"https://allowed.test"}, MaxClients: maxClients},
 		slog.New(slog.NewTextHandler(io.Discard, nil)), prometheus.NewRegistry(), platform.NewReady("test"))
+	if err != nil {
+		panic(err)
+	}
+	return s
 }
 
 func TestSnapshotBeforeDataIsUnavailable(t *testing.T) {

@@ -51,6 +51,15 @@ SIGHUP when the mounted configuration changes; the server does not restart.
 `NATS_CREDS_FILE` still works for a server in JWT mode. Without any credential
 the services connect anonymously, which only Docker Compose and tests use.
 
+## Dashboard login (stage 6)
+
+Same path, same rotation: `DASHBOARD_USERS` (Argon2id hashes, never
+passwords), `DASHBOARD_SESSION_KEY` and, during a rotation,
+`DASHBOARD_PREVIOUS_SESSION_KEY` are sealed into one Secret. wallboard-api
+signs sessions with the current key, accepts both, and reads the mounted
+files again every 30 seconds, so a rotation needs no restart. Dropping the
+previous key ends the sessions it signed.
+
 ## Third-party tools
 
 The Sealed Secrets controller, kubeseal and Reloader are built from their Go

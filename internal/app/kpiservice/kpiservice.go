@@ -58,6 +58,8 @@ type Service struct {
 	live   *kpi.Live
 	health *health.Server
 	lis    net.Listener
+	// pending counts events in the stream not consumed yet.
+	pending prometheus.Gauge
 }
 
 // New prepares a service and opens its gRPC listener, so callers can learn
@@ -76,8 +78,11 @@ func New(cfg Config, log *slog.Logger, js jetstream.JetStream, reg prometheus.Re
 		live:   kpi.NewLive(sc.Location(), kpi.ThresholdsFor(sc)),
 		health: health.NewServer(),
 		lis:    lis,
+		pending: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name: "hotline_kpi_pending_events", Help: "Events in the PLATFORM stream not consumed yet.",
+		}),
 	}
-	reg.MustRegister(&collector{live: s.live})
+	reg.MustRegister(NewCollector(s.live), s.pending)
 	return s, nil
 }
 
@@ -143,8 +148,11 @@ func (s *Service) consume(ctx context.Context) error {
 			return
 		}
 		s.live.Add(env)
-		if md, err := msg.Metadata(); err == nil && md.NumPending == 0 {
-			markReady()
+		if md, err := msg.Metadata(); err == nil {
+			s.pending.Set(float64(md.NumPending))
+			if md.NumPending == 0 {
+				markReady()
+			}
 		}
 	})
 	if err != nil {
@@ -238,9 +246,13 @@ func totals(q kpi.QueueStats) *kpiv1.QueueTotals {
 	}
 }
 
-// collector exposes the live figures as Prometheus gauges, computed on
+// collector exposes the live figures as Prometheus metrics, computed on
 // scrape so they are never stale.
 type collector struct{ live *kpi.Live }
+
+// NewCollector exposes live figures as metrics. The alert tests in
+// internal/monitoring feed it a simulated week.
+func NewCollector(live *kpi.Live) prometheus.Collector { return &collector{live: live} }
 
 var (
 	descWaiting  = prometheus.NewDesc("hotline_queue_waiting", "Contacts waiting in the queue.", []string{"queue"}, nil)
@@ -252,10 +264,16 @@ var (
 	descOccupied = prometheus.NewDesc("hotline_agent_occupancy_today", "Share of on-queue time spent interacting today.", nil, nil)
 	descEvents   = prometheus.NewDesc("hotline_kpi_events_consumed", "Events consumed since start.", nil, nil)
 	descAsOf     = prometheus.NewDesc("hotline_kpi_as_of_seconds", "Simulated time of the newest event, Unix seconds.", nil, nil)
+	descLoggedIn = prometheus.NewDesc("hotline_agents_logged_in", "Agents logged in, in any state.", nil, nil)
+	// Counters, so PromQL can take rates over any window. They start again at
+	// midnight in the scenario's time zone, which counts as a counter reset.
+	descContacts = prometheus.NewDesc("hotline_queue_contacts_total",
+		"Contacts today by outcome: offered, answered, answered_in_sl (within the service-level threshold), abandoned, short_abandoned (excluded from the service level).",
+		[]string{"queue", "outcome"}, nil)
 )
 
 func (c *collector) Describe(ch chan<- *prometheus.Desc) {
-	for _, d := range []*prometheus.Desc{descWaiting, descLongest, descSL, descAbandon, descOffered, descAgents, descOccupied, descEvents, descAsOf} {
+	for _, d := range []*prometheus.Desc{descWaiting, descLongest, descSL, descAbandon, descOffered, descAgents, descOccupied, descEvents, descAsOf, descLoggedIn, descContacts} {
 		ch <- d
 	}
 }
@@ -271,8 +289,15 @@ func (c *collector) Collect(ch chan<- prometheus.Metric) {
 		g(descSL, q.Today.ServiceLevel(), q.ID)
 		g(descAbandon, q.Today.AbandonRate(), q.ID)
 		g(descOffered, float64(q.Today.Offered), q.ID)
+		for outcome, n := range map[string]int{
+			"offered": q.Today.Offered, "answered": q.Today.Answered, "answered_in_sl": q.Today.AnsweredInSL,
+			"abandoned": q.Today.Abandoned, "short_abandoned": q.Today.ShortAbandoned,
+		} {
+			ch <- prometheus.MustNewConstMetric(descContacts, prometheus.CounterValue, float64(n), q.ID, outcome)
+		}
 	}
 	a := s.Agents
+	g(descLoggedIn, float64(a.LoggedIn))
 	for state, n := range map[string]int{"idle": a.Idle, "interacting": a.Interacting, "off_queue": a.OffQueue, "break": a.Break, "meal": a.Meal} {
 		g(descAgents, float64(n), state)
 	}

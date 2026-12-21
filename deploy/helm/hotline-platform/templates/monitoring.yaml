@@ -1,0 +1,35 @@
+{{- /*
+Alert rules for the platform, tested in internal/monitoring. Off by default.
+*/ -}}
+{{- with .Values.monitoring.rules }}
+{{- if .enabled }}
+{{- if eq .kind "PrometheusRule" }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ $.Release.Name }}-alerts
+  labels:
+    {{- include "hp.labels" $ | nindent 4 }}
+    {{- with .labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  {{- $.Files.Get "files/alerts.yaml" | fromYaml | toYaml | nindent 2 }}
+{{- else if eq .kind "ConfigMap" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $.Release.Name }}-alerts
+  labels:
+    {{- include "hp.labels" $ | nindent 4 }}
+    {{- with .labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+data:
+  alerts.yaml: |
+    {{- $.Files.Get "files/alerts.yaml" | nindent 4 }}
+{{- else }}
+{{- fail "monitoring.rules.kind must be PrometheusRule or ConfigMap" }}
+{{- end }}
+{{- end }}
+{{- end }}

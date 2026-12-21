@@ -4,6 +4,7 @@
 // EventSource reconnects by itself only after some failures; after an HTTP
 // error it gives up for good. So every error closes it, and this module
 // decides when to try again.
+import { toLogin } from "../session.ts";
 import { parseSnapshot } from "./snapshot.ts";
 import type { Action } from "./store.ts";
 
@@ -59,6 +60,12 @@ export function connect(dispatch: (action: Action) => void): () => void {
     const timeout = setTimeout(() => own.abort(), 10_000);
     try {
       const response = await fetch(SNAPSHOT_URL, { cache: "no-store", signal: own.signal });
+      // The session has ended: sign in again rather than retry.
+      if (response.status === 401) {
+        close();
+        toLogin();
+        return false;
+      }
       // 503: the service is up but has not received any figures yet.
       if (!response.ok && response.status !== 503) throw new Error(`HTTP ${response.status}`);
       const snapshot = response.ok ? parseSnapshot(await response.text()) : null;

@@ -90,6 +90,23 @@ func (c *Config) Float(key string, def float64) float64 {
 	return f
 }
 
+// Int parses a whole number.
+func (c *Config) Int(key string, def int) int {
+	v := Env(key, "")
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		c.errs = append(c.errs, fmt.Errorf("%s: %w", key, err))
+		return def
+	}
+	return n
+}
+
+// Fail records a problem found while reading the configuration.
+func (c *Config) Fail(err error) { c.errs = append(c.errs, err) }
+
 // Bool parses true or false.
 func (c *Config) Bool(key string, def bool) bool {
 	v := Env(key, "")

@@ -34,8 +34,8 @@ flowchart LR
 | 2 · Services with NATS and gRPC, Helm chart, Terraform for EventBridge, SQS and S3 against an emulator | done (#2, #3) |
 | 3 · Argo CD on the server, signed releases, digest bumps, rollback | done (#4, #6); public DNS and proxy wait for the owner |
 | 4 · NATS keys per service, Sealed Secrets, rotation without downtime | done (#7); server bootstrap waits for the owner, see [ADR 0004](docs/adr/0004-secrets.md) |
-| 5 · Live wallboard and browser report (Parquet, DuckDB-WASM), Playwright, axe, Lighthouse | pull request open, see [ADR 0006](docs/adr/0006-front-end.md) |
-| 6 · Login, access management, monitoring and alerts | planned |
+| 5 · Live wallboard and browser report (Parquet, DuckDB-WASM), Playwright, axe, Lighthouse | done (#8), see [ADR 0006](docs/adr/0006-front-end.md) |
+| 6 · Login for the dashboards, AWS guardrails and time-limited access, alerts tested against planted incidents | pull request open; server login, AWS account and Prometheus wait for the owner, see [monitoring](docs/monitoring.md) and [ADR 0007](docs/adr/0007-access.md) |
 
 The full checklist with the test for each item is in [docs/roadmap.md](docs/roadmap.md).
 
@@ -81,6 +81,18 @@ make down
 
 By default the simulator plays the current week in step with the clock.
 `FOLLOW_CLOCK=false SPEED=600 make up` plays a week in about 17 minutes.
+
+Without configuration the pages and the API are open, as in Compose. With
+`AUTH_USERS_FILE` and `AUTH_SESSION_KEY_FILE` the wallboard API asks for a
+login (users file lines from `go run ./scripts/dashboard-user NAME`); the
+server setup is in [deploy/orion/README.md](deploy/orion/README.md#dashboard-login).
+
+### Alerts
+
+`make alerts` builds promtool from the pinned Prometheus module and checks
+the rules in `deploy/monitoring/alerts.yaml` against simulated weeks with
+planted incidents: each must fire in time, the normal week must stay silent.
+See [docs/monitoring.md](docs/monitoring.md).
 
 ### With the AWS side, locally
 
@@ -142,7 +154,10 @@ visible. See [docs/scenarios.md](docs/scenarios.md).
 | `internal/platform` | Logging, configuration, health, readiness, metrics |
 | `proto/`, `gen/` | gRPC contract and generated code |
 | `deploy/helm/` | Helm chart |
-| `infra/terraform/` | AWS side: module and environments |
+| `deploy/monitoring/` | Alert rules and a matching Prometheus scrape configuration |
+| `internal/monitoring` | Alert tests: simulated weeks, planted incidents, promtool |
+| `internal/access` | Time-limited access requests: approval, expiry, hash-chained audit log (simulated) |
+| `infra/terraform/` | AWS side: event platform, OIDC role for CI, organization guardrails and Identity Center (validated only) |
 | `scripts/` | Smoke and end-to-end tests, repository settings |
 | `internal/scenario` | Scenario format, loading with `extends`, validation |
 | `internal/sim` | Discrete-event engine and the contact-center model |
@@ -159,8 +174,10 @@ detector, contract tests that validate every emitted event against the JSON
 Schema, plausibility tests that keep the simulated KPIs realistic, all
 scenarios end to end, `govulncheck`, a secret scan, CodeQL and a container
 build with smoke test. The `Web` job builds the front end and runs Vitest,
-Playwright with axe and Lighthouse budgets. Actions are pinned to commit SHAs and updated by
-Dependabot. Details in [CONTRIBUTING.md](CONTRIBUTING.md).
+Playwright with axe (with and without the login) and Lighthouse budgets. The
+`Test` job also evaluates every alert rule with promtool against planted
+incidents. Actions are pinned to commit SHAs and updated by Dependabot.
+Details in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Documentation
 
@@ -168,5 +185,6 @@ Dependabot. Details in [CONTRIBUTING.md](CONTRIBUTING.md).
 - [Architecture](docs/architecture.md)
 - [Event contract](docs/events.md)
 - [Scenarios and planted patterns](docs/scenarios.md)
+- [Monitoring, alerts and runbooks](docs/monitoring.md)
 - [Decisions (ADRs)](docs/adr/)
 - [Security policy](SECURITY.md)

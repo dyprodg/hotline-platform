@@ -31,8 +31,12 @@ func webService(t *testing.T, files map[string]string) http.Handler {
 			t.Fatal(err)
 		}
 	}
-	return New(Config{MaxClients: 1, WebDir: dir}, slog.New(slog.NewTextHandler(io.Discard, nil)),
-		prometheus.NewRegistry(), platform.NewReady("test")).Handler()
+	s, err := New(Config{MaxClients: 1, WebDir: dir}, slog.New(slog.NewTextHandler(io.Discard, nil)),
+		prometheus.NewRegistry(), platform.NewReady("test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s.Handler()
 }
 
 func get(h http.Handler, path string, header ...string) *httptest.ResponseRecorder {

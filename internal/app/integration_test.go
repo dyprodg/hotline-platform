@@ -90,8 +90,11 @@ func TestServiceChain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wb := wallboard.New(wallboard.Config{KPIAddr: ks.Addr(), MaxClients: 2, PushInterval: 250 * time.Millisecond, AllowedOrigins: []string{"https://example.test"}},
+	wb, err := wallboard.New(wallboard.Config{KPIAddr: ks.Addr(), MaxClients: 2, PushInterval: 250 * time.Millisecond, AllowedOrigins: []string{"https://example.test"}},
 		log, prometheus.NewRegistry(), platform.NewReady("test"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	svcCtx, stopServices := context.WithCancel(ctx)
 	done := make(chan error, 3)
 	go func() { done <- gw.Run(svcCtx) }()

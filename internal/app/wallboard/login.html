@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="robots" content="noindex">
+    <title>Sign in · Hotline platform</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/login.css">
+  </head>
+  <body>
+    <div class="frame">
+      <header class="site-head">
+        <p class="brand">Hotline platform</p>
+      </header>
+      <main id="main">
+        <h1>Sign in</h1>
+        <p class="lede">The live wallboard and the report are for the team only.</p>
+        {{- if .Error}}
+        <p class="error" role="alert" id="login-error">{{.Error}}</p>
+        {{- end}}
+        <form method="post" action="/api/v1/login">
+          <input type="hidden" name="next" value="{{.Next}}">
+          <div class="field">
+            <label for="username">Username</label>
+            <input id="username" name="username" type="text" value="{{.Username}}" autocomplete="username"
+              autocapitalize="none" spellcheck="false" required maxlength="64"
+              {{- if .Error}} aria-invalid="true" aria-describedby="login-error"{{end}}>
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="1024"
+              {{- if .Error}} aria-invalid="true" aria-describedby="login-error"{{end}}>
+          </div>
+          <button type="submit">Sign in</button>
+        </form>
+      </main>
+      <footer class="site-foot">
+        <p>All data is synthetic. Musterwerk Energie AG does not exist.</p>
+      </footer>
+    </div>
+  </body>
+</html>

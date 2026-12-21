@@ -47,13 +47,17 @@ func FromEnv(c *platform.Config) Config {
 type metrics struct {
 	events  *prometheus.CounterVec
 	latency prometheus.Histogram
+	pending prometheus.Gauge
 }
 
 func newMetrics(reg prometheus.Registerer) *metrics {
 	m := &metrics{
 		events: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "hotline_gateway_events_total", Help: "Events processed, by result.",
+			Name: "hotline_gateway_events_total", Help: "Events processed, by result: valid, invalid (dead-lettered), retry.",
 		}, []string{"result"}),
+		pending: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name: "hotline_gateway_pending_events", Help: "Raw events in the GENESYS stream not processed yet.",
+		}),
 		latency: prometheus.NewHistogram(prometheus.HistogramOpts{
 			Name: "hotline_gateway_process_seconds", Help: "Time to validate and forward one event.",
 			Buckets: prometheus.ExponentialBuckets(0.0001, 4, 8),
@@ -62,7 +66,7 @@ func newMetrics(reg prometheus.Registerer) *metrics {
 	for _, r := range []string{"valid", "invalid", "retry"} {
 		m.events.WithLabelValues(r)
 	}
-	reg.MustRegister(m.events, m.latency)
+	reg.MustRegister(m.events, m.latency, m.pending)
 	return m
 }
 
@@ -150,4 +154,7 @@ func (s *Service) handle(ctx context.Context, msg jetstream.Msg) {
 		s.log.Warn("ack failed", "err", err)
 	}
 	s.m.events.WithLabelValues(result).Inc()
+	if md, err := msg.Metadata(); err == nil {
+		s.m.pending.Set(float64(md.NumPending))
+	}
 }

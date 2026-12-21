@@ -64,6 +64,7 @@ RULESET=$(cat <<'JSON'
         {"context": "Test"},
         {"context": "Scenarios"},
         {"context": "Security"},
+        {"context": "Web"},
         {"context": "Container"},
         {"context": "Kubernetes"},
         {"context": "AWS"},

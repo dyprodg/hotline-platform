@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { Report } from "./report/index.tsx";
+import { loadSession, signOut } from "./session.ts";
 import { Wallboard } from "./wallboard/view.tsx";
 
 const PAGES = [
@@ -17,6 +18,11 @@ export function App() {
   const [path, setPath] = useState<Path>(() => toPath(location.pathname));
   const main = useRef<HTMLElement>(null);
   const moved = useRef(false);
+  const [user, setUser] = useState<string | null>(null);
+
+  useEffect(() => {
+    void loadSession().then((session) => setUser(session?.auth ? session.user : null));
+  }, []);
 
   useEffect(() => {
     const onPopState = () => {
@@ -61,6 +67,11 @@ export function App() {
               {page.label}
             </a>
           ))}
+          {user && (
+            <button type="button" class="sign-out" onClick={() => void signOut()} title={`Signed in as ${user}`}>
+              Sign out
+            </button>
+          )}
         </nav>
       </header>
       <main id="main" ref={main} tabIndex={-1}>

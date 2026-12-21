@@ -11,9 +11,10 @@ OUT       := bin
 BUF                := github.com/bufbuild/buf/cmd/buf@v1.76.0
 PROTOC_GEN_GO      := google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
 PROTOC_GEN_GO_GRPC := google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
+PROMTOOL           := github.com/prometheus/prometheus/cmd/promtool@v0.317.0
 TOOLS              := $(CURDIR)/$(OUT)/tools
 
-.PHONY: help build test race cover lint vuln scenarios check proto proto-check images up down smoke web web-test
+.PHONY: help build test race cover lint vuln scenarios check proto proto-check images up down smoke alerts web web-test
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -48,6 +49,11 @@ scenarios: build ## Run every scenario and check its events against the contract
 	done
 
 check: lint test scenarios proto-check ## Everything CI checks, except containers and the front end
+
+alerts: ## Evaluate the alert rules against simulated weeks and planted incidents
+	GOBIN=$(TOOLS) $(GO) install $(PROMTOOL)
+	$(TOOLS)/promtool check config deploy/monitoring/prometheus.yaml
+	$(GO) test -count=1 -v -run 'TestAlerts|TestRules|TestChart' ./internal/monitoring/ -args -promtool $(TOOLS)/promtool
 
 web: ## Build the front end into web/dist
 	cd web && npm ci --ignore-scripts && npm run build
