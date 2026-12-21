@@ -30,11 +30,15 @@ flowchart LR
 
 | Stage | Status |
 | --- | --- |
-| Simulation core, event contract, KPIs, CLI, CI | done (this repository today) |
+| Simulation core, event contract, KPIs, CLI, CI | in review (pull request #1) |
 | Microservices on Kubernetes (k3d), NATS, Helm, Terraform, Argo CD | next |
 | AWS event platform in an emulator, data lake, browser report | planned |
 | Live monitoring on the stream, wallboard, alerting | planned |
 | Secrets via Sealed Secrets, rotation without downtime | planned, see [ADR 0004](docs/adr/0004-secrets.md) |
+| Deployment to the server, release and rollback | planned |
+| Front end tests, login, access management | planned |
+
+The full checklist with the test for each item is in [docs/roadmap.md](docs/roadmap.md).
 
 ## Quick start
 
@@ -102,6 +106,7 @@ Dependabot. Details in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Documentation
 
+- [Roadmap and status](docs/roadmap.md): what is done, what is open, how each part is tested
 - [Architecture](docs/architecture.md)
 - [Event contract](docs/events.md)
 - [Scenarios and planted patterns](docs/scenarios.md)
