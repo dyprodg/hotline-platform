@@ -22,7 +22,7 @@ func main() {
 		if err != nil {
 			return nil, err
 		}
-		nc, js, err := bus.Connect(bus.OptionsFromEnv(d.Config, "eventbridge-bridge"))
+		nc, js, err := bus.Connect(bus.OptionsFromEnv(d.Config, "eventbridge-bridge", d.Log))
 		if err != nil {
 			return nil, err
 		}

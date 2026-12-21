@@ -12,6 +12,7 @@ current or delete it once the roadmap says everything it says.
 | #3 | Stage 2: Terraform event platform against MiniStack, eventbridge-bridge, signed releases to GHCR | merged, CI green |
 | #4 | Stage 3: server install script, Argo CD application, `Server install` job | merged, CI green |
 | next | Branch `feat/stage3-release-flow`. Stage 3: pinned image digests, digest bump in the release workflow, rollback test | in review |
+| after that | Branch `feat/stage4-secrets`, based on the one above. Stage 4: NATS keys, Sealed Secrets, rotation drill, OIDC module | not pushed yet; the k3d job has not run |
 
 `scripts/repo-settings.sh` has been applied: `main` needs a pull request,
 linear history and all eight checks.
@@ -26,6 +27,25 @@ linear history and all eight checks.
   `deploy/orion/README.md`.
 - Merging a change to `values-orion.yaml` alone does not build new images, so
   a bump never triggers the next bump.
+
+## Secrets (stage 4)
+
+- Every service has its own NATS key pair. The chart lists public keys
+  (current and previous), each pod mounts its own seed. Reasons:
+  `docs/adr/0004-secrets.md`.
+- `nats.auth.enabled` is **false** in `values-orion.yaml`, so merging changes
+  nothing on the server. `values-ci.yaml` has it on.
+- `Roll out secrets` fails with an explanation until
+  `deploy/orion/sealed-secrets-cert.pem` exists.
+- The Sealed Secrets controller is built from hash-pinned Go source by
+  `deploy/orion/addons.sh`, on the server and in CI alike. Reloader is
+  optional and not covered by CI.
+- `infra/terraform/modules/github-oidc` is validated with a mocked provider
+  and was never applied. Role: `repo:dyprodg/hotline-platform`, environment
+  `production`, no IAM permissions.
+- The eventbridge-bridge is not in the chart, so it has no NATS user yet. When
+  it is deployed, add it to `files/nats-permissions.conf`, the key list in
+  `templates/_helpers.tpl` and `scripts/seal-secrets.sh`.
 
 ## Demo server
 
@@ -47,7 +67,11 @@ linear history and all eight checks.
 3. After that: an external port scan must show only 80/443.
 4. Optional: create `RELEASE_PR_TOKEN` (fine-grained, this repository only,
    contents and pull requests read and write).
-5. Decide: which AWS account (new or the website's), project and company
+5. **Needs an explicit yes, because it changes the server:** the secrets
+   bootstrap in `deploy/orion/README.md`, section "Secrets". Order: new images
+   live, `addons.sh`, back up the sealing key, GitHub environment `production`
+   with three seeds, workflow, then `nats.auth.enabled: true`.
+6. Decide: which AWS account (new or the website's), project and company
    names, licence.
 
 ## Next steps (from `docs/roadmap.md`)
@@ -55,9 +79,10 @@ linear history and all eight checks.
 1. Stage 3: the owner items above; decide whether the server also needs an
    automatic rollback (for example Argo Rollouts). Today a broken release is
    contained there and reverted through Git.
-2. Stage 4: Sealed Secrets (controller + `kubeseal` in CI from GitHub
-   Secrets), NATS accounts with credentials, Reloader, a rotation drill that
-   swaps a secret under traffic with zero failed requests, AWS via OIDC.
+2. Stage 4: get the branch through CI (the k3d job proves the sealing and the
+   rotation in a cluster), bootstrap the server, rotate once there. AWS: apply
+   the OIDC module once an account is chosen, then let a CI job assume the
+   role.
 3. Stage 5: browser report (Parquet + DuckDB-WASM) and live wallboard in the
    look of dennisdiepolder.com, Playwright, axe, Lighthouse budgets.
 4. Stage 6: login for the dashboards, IAM Identity Center with time-limited

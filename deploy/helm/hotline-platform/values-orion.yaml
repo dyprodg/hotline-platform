@@ -15,3 +15,9 @@ wallboardApi:
   allowedOrigins: "https://dennisdiepolder.com,https://www.dennisdiepolder.com"
 nats:
   storage: 3Gi
+  auth:
+    # Switch on only after the bootstrap in deploy/orion/README.md ("Secrets"):
+    # it needs images that support it, the Sealed Secrets controller on the
+    # server and the output of the "Roll out secrets" workflow.
+    enabled: false
+    sealedDir: sealed/orion

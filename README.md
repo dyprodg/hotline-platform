@@ -36,7 +36,7 @@ flowchart LR
 | Argo CD, deployment to the server | next |
 | AWS event platform in an emulator, data lake, browser report | planned |
 | Live monitoring on the stream, wallboard, alerting | planned |
-| Secrets via Sealed Secrets, rotation without downtime | planned, see [ADR 0004](docs/adr/0004-secrets.md) |
+| Secrets via Sealed Secrets, rotation without downtime | in progress, see [ADR 0004](docs/adr/0004-secrets.md) |
 | Deployment to the server, release and rollback | planned |
 | Front end tests, login, access management | planned |
 

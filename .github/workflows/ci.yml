@@ -149,6 +149,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: v4.3.3
@@ -168,12 +171,23 @@ jobs:
         run: |
           chart=deploy/helm/hotline-platform
           helm lint "$chart" --strict
-          helm lint "$chart" --strict -f "$chart/values-ci.yaml"
+          # NATS authentication needs public keys; these exist for this step only.
+          keys=()
+          for s in simulator event-gateway kpi-service; do
+            key=$(go run ./scripts/natskey generate | go run ./scripts/natskey public)
+            keys+=(--set "nats.auth.publicKeys.$s={$key}")
+          done
+          helm lint "$chart" --strict -f "$chart/values-ci.yaml" "${keys[@]}"
           helm template hp "$chart" --set ingress.enabled=true | kubeconform -strict -summary -kubernetes-version 1.35.0 -
-          helm template hp "$chart" -f "$chart/values-ci.yaml" | kubeconform -strict -summary -kubernetes-version 1.35.0 -
+          helm template hp "$chart" -f "$chart/values-ci.yaml" "${keys[@]}" | kubeconform -strict -summary -kubernetes-version 1.35.0 -
+          if helm template hp "$chart" -f "$chart/values-ci.yaml" >/dev/null 2>&1; then
+            echo "the chart accepts NATS authentication without keys"; exit 1
+          fi
+          kubeconform -strict -summary -kubernetes-version 1.35.0 -skip CustomResourceDefinition deploy/orion/addons/*.yaml
           helm lint "$chart" --strict -f "$chart/values-orion.yaml"
           helm template hp "$chart" -f "$chart/values-orion.yaml" > /tmp/orion.yaml
-          kubeconform -strict -summary -kubernetes-version 1.35.0 /tmp/orion.yaml
+          # There is no public schema for SealedSecret; the k3d test applies one.
+          kubeconform -strict -summary -kubernetes-version 1.35.0 -skip SealedSecret /tmp/orion.yaml
           if grep -E '^ +image: ' /tmp/orion.yaml | grep -vE '@sha256:[0-9a-f]{64}$'; then
             echo "the demo server would run an image that is not pinned by digest"; exit 1
           fi
@@ -217,6 +231,14 @@ jobs:
             terraform -chdir="$dir" init -backend=false -input=false >/dev/null
             terraform -chdir="$dir" validate
           done
+      # Real AWS only: the role GitHub Actions assumes. Validated and tested
+      # with a mocked provider, without any credential.
+      - name: OIDC role for GitHub Actions (mocked, no AWS access)
+        run: |
+          dir=infra/terraform/modules/github-oidc
+          terraform -chdir="$dir" init -backend=false -input=false >/dev/null
+          terraform -chdir="$dir" validate
+          terraform -chdir="$dir" test
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build images (from the cache of the Container job)
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0

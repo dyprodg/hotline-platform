@@ -9,8 +9,11 @@ on:
     branches: [main]
     tags: ["v*"]
     # Merging a digest bump must not build new images, or every bump would
-    # cause the next one. Tags are not affected by path filters.
-    paths-ignore: [deploy/helm/hotline-platform/values-orion.yaml]
+    # cause the next one. Sealed secrets are not part of any image either.
+    # Tags are not affected by path filters.
+    paths-ignore:
+      - deploy/helm/hotline-platform/values-orion.yaml
+      - deploy/helm/hotline-platform/sealed/**
   workflow_dispatch:
 
 permissions:

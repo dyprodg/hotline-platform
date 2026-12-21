@@ -19,6 +19,22 @@ data:
       max_memory_store: {{ .Values.nats.maxMemory }}
       max_file_store: {{ .Values.nats.maxFile }}
     }
+    {{- if .Values.nats.auth.enabled }}
+    # One user per service. Only public keys are stored here. During a
+    # rotation a service has two keys, the current and the previous one.
+    include permissions.conf
+    authorization {
+      users: [
+        {{- range $service, $keys := include "hp.natsPublicKeys" . | fromYaml }}
+        {{- range $keys }}
+        { nkey: {{ . }}, permissions: ${{ $service | upper | replace "-" "_" }} }
+        {{- end }}
+        {{- end }}
+      ]
+    }
+  permissions.conf: |
+    {{- .Files.Get "files/nats-permissions.conf" | nindent 4 }}
+    {{- end }}
 ---
 apiVersion: v1
 kind: Service
@@ -53,9 +69,14 @@ spec:
         {{- include "hp.labels" . | nindent 8 }}
         {{- include "hp.selector" (list . "nats") | nindent 8 }}
       annotations:
-        checksum/config: {{ .Values.nats | toJson | sha256sum }}
+        # Without the keys: a rotation reloads the server, it must not restart it.
+        checksum/config: {{ omit .Values.nats "auth" | toJson | sha256sum }}
     spec:
       {{- include "hp.podSecurity" . | nindent 6 }}
+      {{- if .Values.nats.auth.enabled }}
+      # Lets the config-reloader container signal the server.
+      shareProcessNamespace: true
+      {{- end }}
       terminationGracePeriodSeconds: 30
       containers:
         - name: nats
@@ -81,6 +102,30 @@ spec:
           volumeMounts:
             - {name: config, mountPath: /etc/nats, readOnly: true}
             - {name: data, mountPath: /data}
+        {{- if .Values.nats.auth.enabled }}
+        # Kubernetes updates the mounted configuration in place. On a change
+        # the server reloads it on SIGHUP: connections whose key is still
+        # listed stay open, the others are closed. An invalid configuration is
+        # logged and ignored.
+        - name: config-reloader
+          image: {{ .Values.nats.image }}
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              last=""
+              while sleep 5; do
+                now=$(cat /etc/nats/*.conf | cksum)
+                [ "$now" = "$last" ] && continue
+                pid=$(pidof nats-server) && kill -HUP "$pid" && last=$now && echo "reloaded nats-server"
+              done
+          {{- include "hp.containerSecurity" . | nindent 10 }}
+          resources:
+            requests: {cpu: 5m, memory: 8Mi}
+            limits: {memory: 32Mi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/nats, readOnly: true}
+        {{- end }}
       volumes:
         - name: config
           configMap:

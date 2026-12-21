@@ -12,4 +12,8 @@ kpiService:
 wallboardApi:
   replicas: 2
   allowedOrigins: "http://localhost"
+# scripts/e2e-k3d.sh generates the keys at run time and passes the public ones.
+nats:
+  auth:
+    enabled: true
 logLevel: debug

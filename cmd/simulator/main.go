@@ -15,7 +15,7 @@ import (
 func main() {
 	os.Exit(platform.Main("simulator", func(d platform.Deps) (func(context.Context) error, error) {
 		cfg := simulator.FromEnv(d.Config)
-		nc, js, err := bus.Connect(bus.OptionsFromEnv(d.Config, "simulator"))
+		nc, js, err := bus.Connect(bus.OptionsFromEnv(d.Config, "simulator", d.Log))
 		if err != nil {
 			return nil, err
 		}

@@ -30,6 +30,21 @@ nats:
   resources:
     requests: {cpu: 50m, memory: 64Mi}
     limits: {memory: 256Mi}
+  # One NATS user per service, with the permissions in
+  # files/nats-permissions.conf. Off by default because it needs key pairs;
+  # see "Secrets" in deploy/orion/README.md.
+  auth:
+    enabled: false
+    # Each service mounts the key "seed" of the Secret <secretPrefix><service>.
+    secretPrefix: hotline-nats-
+    # Directory in this chart with the output of scripts/seal-secrets.sh:
+    # SealedSecrets and nats-public-keys.yaml. Needs the Sealed Secrets
+    # controller. Empty: the Secrets are created some other way.
+    sealedDir: ""
+    # Overrides the public keys from sealedDir. Current key first, then the
+    # previous one while a rotation is under way:
+    #   simulator: [UB..., UA...]
+    publicKeys: {}
 
 # Retention of both streams. The KPI service replays them on start.
 streamRetention: 192h

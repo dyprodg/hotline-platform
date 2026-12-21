@@ -7,6 +7,7 @@ metadata:
   labels:
     {{- include "hp.labels" . | nindent 4 }}
     {{- include "hp.selector" (list . "simulator") | nindent 4 }}
+  {{- include "hp.natsAuthAnnotations" (list . "simulator") | indent 2 }}
 spec:
   replicas: 1
   progressDeadlineSeconds: {{ .Values.rollout.progressDeadlineSeconds }}
@@ -33,9 +34,12 @@ spec:
             - {name: FOLLOW_CLOCK, value: {{ .Values.simulator.followClock | quote }}}
             - {name: SPEED, value: {{ .Values.simulator.speed | quote }}}
             - {name: LOOP, value: {{ .Values.simulator.loop | quote }}}
+            {{- include "hp.natsAuthEnv" (list . "simulator") | indent 12 }}
           ports:
             - {name: ops, containerPort: 8081}
           {{- include "hp.containerSecurity" . | nindent 10 }}
           resources:
             {{- toYaml .Values.simulator.resources | nindent 12 }}
           {{- include "hp.probes" . | nindent 10 }}
+          {{- include "hp.natsAuthMount" . | indent 10 }}
+      {{- include "hp.natsAuthVolume" (list . "simulator") | indent 6 }}
