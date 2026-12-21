@@ -1,0 +1,15 @@
+# End-to-end test in CI: play one scenario as fast as possible, once.
+scenario: outage
+simulator:
+  followClock: false
+  speed: 0
+  loop: false
+image:
+  tag: ci
+  pullPolicy: Never
+kpiService:
+  replicas: 2
+wallboardApi:
+  replicas: 2
+  allowedOrigins: "http://localhost"
+logLevel: debug

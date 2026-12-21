@@ -1,0 +1,38 @@
+# Exactly one publisher: Recreate, never two pods at once.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-simulator
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+    {{- include "hp.selector" (list . "simulator") | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "hp.selector" (list . "simulator") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "hp.labels" . | nindent 8 }}
+        {{- include "hp.selector" (list . "simulator") | nindent 8 }}
+        hotline/nats-client: "true"
+    spec:
+      {{- include "hp.podSecurity" . | nindent 6 }}
+      containers:
+        - name: simulator
+          image: {{ include "hp.image" (list . "simulator") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            {{- include "hp.commonEnv" . | nindent 12 }}
+            - {name: FOLLOW_CLOCK, value: {{ .Values.simulator.followClock | quote }}}
+            - {name: SPEED, value: {{ .Values.simulator.speed | quote }}}
+            - {name: LOOP, value: {{ .Values.simulator.loop | quote }}}
+          ports:
+            - {name: ops, containerPort: 8081}
+          {{- include "hp.containerSecurity" . | nindent 10 }}
+          resources:
+            {{- toYaml .Values.simulator.resources | nindent 12 }}
+          {{- include "hp.probes" . | nindent 10 }}

@@ -1,0 +1,68 @@
+# Defaults are production-shaped: real-time simulation, two replicas for the
+# read path, restricted pods, default-deny network policies.
+
+image:
+  registry: ghcr.io/dyprodg/hotline-platform
+  # Defaults to the chart's appVersion.
+  tag: ""
+  # Set to a digest (sha256:...) to pin images exactly; overrides tag.
+  digest: {}
+  pullPolicy: IfNotPresent
+
+# Scenario file inside the images.
+scenario: normal-week
+
+nats:
+  image: nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523
+  storage: 2Gi
+  storageClassName: ""
+  # JetStream limits, also the upper bound for the streams.
+  maxMemory: 128MB
+  maxFile: 1800MB
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 256Mi}
+
+# Retention of both streams. The KPI service replays them on start.
+streamRetention: 192h
+
+simulator:
+  followClock: true
+  speed: 1
+  loop: true
+  resources:
+    requests: {cpu: 20m, memory: 32Mi}
+    limits: {memory: 128Mi}
+
+eventGateway:
+  replicas: 1
+  resources:
+    requests: {cpu: 20m, memory: 32Mi}
+    limits: {memory: 128Mi}
+
+kpiService:
+  replicas: 2
+  resources:
+    requests: {cpu: 20m, memory: 64Mi}
+    limits: {memory: 256Mi}
+
+wallboardApi:
+  replicas: 2
+  allowedOrigins: "https://dennisdiepolder.com"
+  resources:
+    requests: {cpu: 10m, memory: 24Mi}
+    limits: {memory: 96Mi}
+
+ingress:
+  enabled: false
+  className: ""
+  host: hotline.example.test
+  annotations: {}
+  tls: []
+
+# Namespaces allowed to scrape /metrics on port 8081.
+metrics:
+  scraperNamespaceLabels:
+    kubernetes.io/metadata.name: monitoring
+
+logLevel: info

@@ -1,0 +1,98 @@
+# Single-node NATS with JetStream on a persistent volume. One node keeps the
+# footprint small on a shared server; the streams survive restarts on the
+# volume. A three-node cluster is a values change away (see docs).
+{{- $name := printf "%s-nats" .Release.Name }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+    {{- include "hp.selector" (list . "nats") | nindent 4 }}
+data:
+  nats.conf: |
+    port: 4222
+    http_port: 8222
+    max_payload: 64KB
+    jetstream {
+      store_dir: /data
+      max_memory_store: {{ .Values.nats.maxMemory }}
+      max_file_store: {{ .Values.nats.maxFile }}
+    }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+    {{- include "hp.selector" (list . "nats") | nindent 4 }}
+spec:
+  selector:
+    {{- include "hp.selector" (list . "nats") | nindent 4 }}
+  ports:
+    - {name: client, port: 4222, targetPort: client}
+    - {name: monitor, port: 8222, targetPort: monitor}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+    {{- include "hp.selector" (list . "nats") | nindent 4 }}
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "hp.selector" (list . "nats") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "hp.labels" . | nindent 8 }}
+        {{- include "hp.selector" (list . "nats") | nindent 8 }}
+      annotations:
+        checksum/config: {{ .Values.nats | toJson | sha256sum }}
+    spec:
+      {{- include "hp.podSecurity" . | nindent 6 }}
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: nats
+          image: {{ .Values.nats.image }}
+          imagePullPolicy: IfNotPresent
+          args: ["--config", "/etc/nats/nats.conf"]
+          ports:
+            - {name: client, containerPort: 4222}
+            - {name: monitor, containerPort: 8222}
+          {{- include "hp.containerSecurity" . | nindent 10 }}
+          resources:
+            {{- toYaml .Values.nats.resources | nindent 12 }}
+          startupProbe:
+            httpGet: {path: "/healthz?js-enabled-only=true", port: monitor}
+            periodSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: "/healthz?js-enabled-only=true", port: monitor}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: monitor}
+            periodSeconds: 10
+          volumeMounts:
+            - {name: config, mountPath: /etc/nats, readOnly: true}
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $name }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.nats.storageClassName }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.nats.storage }}
