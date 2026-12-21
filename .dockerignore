@@ -5,3 +5,11 @@ docs
 bin/
 dist/
 coverage.*
+web/node_modules
+web/dist
+web/public/data
+web/public/duckdb
+web/e2e/fixtures
+web/test-results
+web/playwright-report
+web/.lighthouseci

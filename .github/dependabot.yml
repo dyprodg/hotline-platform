@@ -5,6 +5,11 @@ updates:
     schedule: {interval: weekly}
     groups:
       go-modules: {patterns: ["*"]}
+  - package-ecosystem: npm
+    directory: /web
+    schedule: {interval: weekly}
+    groups:
+      web: {patterns: ["*"]}
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly}

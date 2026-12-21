@@ -38,6 +38,11 @@ for _ in $(seq 1 120); do
   if [[ "$got" == "$expected" ]]; then
     echo "  ${got} of ${expected}: complete"
     curl -fsS "$API" | jq '{asOf, events, agents}'
+    echo "Front end"
+    curl -fsS http://127.0.0.1:8080/report | grep -q '<div id="app">'
+    curl -fsS -o /dev/null http://127.0.0.1:8080/data/report.parquet
+    curl -fsSI http://127.0.0.1:8080/ | grep -qi "^content-security-policy: default-src 'none'"
+    echo "  pages, sample report and headers served"
     exit 0
   fi
   sleep 1

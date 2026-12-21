@@ -105,6 +105,52 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  web:
+    name: Web
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install (lockfile only, no install scripts)
+        working-directory: web
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm audit --omit=dev --audit-level=high
+      - name: Build (sample report from hotline-sim, DuckDB extension checksum, strict types)
+        working-directory: web
+        run: npm run build
+      - name: Unit and component tests
+        working-directory: web
+        run: npm test
+      - name: Install Chromium for Playwright
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end tests (live stream, report against Go figures, axe)
+        working-directory: web
+        run: npm run e2e
+      - name: Lighthouse budgets
+        working-directory: web
+        run: npm run lighthouse
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: web-reports
+          path: |
+            web/playwright-report
+            web/test-results
+            web/.lighthouseci
+          retention-days: 14
+          if-no-files-found: ignore
+
   container:
     name: Container
     runs-on: ubuntu-24.04

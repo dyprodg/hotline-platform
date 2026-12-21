@@ -13,7 +13,7 @@ PROTOC_GEN_GO      := google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
 PROTOC_GEN_GO_GRPC := google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
 TOOLS              := $(CURDIR)/$(OUT)/tools
 
-.PHONY: help build test race cover lint vuln scenarios check proto proto-check images up down smoke
+.PHONY: help build test race cover lint vuln scenarios check proto proto-check images up down smoke web web-test
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -47,7 +47,13 @@ scenarios: build ## Run every scenario and check its events against the contract
 	  ./$(OUT)/hotline-sim check -in $(OUT)/$$name.ndjson || exit 1; \
 	done
 
-check: lint test scenarios proto-check ## Everything CI checks, except containers
+check: lint test scenarios proto-check ## Everything CI checks, except containers and the front end
+
+web: ## Build the front end into web/dist
+	cd web && npm ci --ignore-scripts && npm run build
+
+web-test: web ## Front-end tests: unit, Playwright with axe, Lighthouse budgets
+	cd web && npm test && npm run e2e && npm run lighthouse
 
 $(TOOLS)/protoc-gen-go $(TOOLS)/protoc-gen-go-grpc:
 	GOBIN=$(TOOLS) $(GO) install $(PROTOC_GEN_GO)
