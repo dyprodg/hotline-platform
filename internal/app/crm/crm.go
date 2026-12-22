@@ -2,7 +2,8 @@
 // and its MCP server (docs/adr/0008-telco-crm-mcp.md). It has three ports:
 //
 //	:8080  internal REST and server-sent events (/v1/*), reached only through
-//	       wallboard-api's proxy at /api/v1/crm/*
+//	       wallboard-api's proxy at /api/v1/crm/*; /v1/internal/* is for
+//	       wallboard-api itself (login checks) and is never proxied
 //	:8090  public MCP endpoint (POST /mcp, Streamable HTTP, bearer tokens)
 //	:8081  operations (health, readiness, metrics)
 //
@@ -88,6 +89,8 @@ type Service struct {
 	authFails *ipLimiter
 	writes    *bucket
 	labSlots  chan struct{}
+	// hashSlots bounds concurrent Argon2id hashes (19 MiB each).
+	hashSlots chan struct{}
 }
 
 // observer turns engine updates into metrics.
@@ -145,6 +148,7 @@ func New(cfg Config, log *slog.Logger, reg prometheus.Registerer, ready *platfor
 		authFails: newIPLimiter(10, time.Minute),
 		writes:    newBucket(60, 20),
 		labSlots:  make(chan struct{}, 4),
+		hashSlots: make(chan struct{}, 2),
 	}
 	s.tokens.reload(eng)
 	seq, head := eng.Head()

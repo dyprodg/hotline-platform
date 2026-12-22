@@ -11,10 +11,16 @@
 // With -auth the login is on: user "demo", the password in
 // WEBTEST_PASSWORD (default "webtest-only-password"), cookies without Secure
 // because the tests use plain HTTP. The secret files live in a temporary
-// directory for the life of the process.
+// directory for the life of the process. "demo" comes from the users file
+// and so is a bootstrap administrator: it may open /admin/users, create
+// accounts in crm-service, and view the dashboard as another role with the
+// X-Hotline-View-As header. Accounts created there sign in through the same
+// login. Without -auth every visitor acts as an administrator.
 //
 // The real crm-service handler runs on a second loopback listener behind
-// /api/v1/crm/*, so no page meets a 404 or 502 there.
+// /api/v1/crm/*, so no page meets a 404 or 502 there. It starts from the
+// seed (30 customers, lifecycle date 2026-12-21) with public writes on and
+// keeps its journal in memory.
 //
 // It listens on the loopback interface only and is never part of an image.
 package main

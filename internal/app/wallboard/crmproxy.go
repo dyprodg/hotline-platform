@@ -8,6 +8,8 @@ import (
 	"path"
 	"regexp"
 	"strings"
+
+	"github.com/dyprodg/hotline-platform/internal/telco/api"
 )
 
 const (
@@ -15,17 +17,51 @@ const (
 	crmMaxBody    = 64 << 10
 	userHeader    = "X-Hotline-User"
 	personaHeader = "X-Hotline-Persona"
+	// roleHeader carries the platform role of the signed-in account and
+	// effectiveRoleHeader the role it acts in; crm-service trusts both.
+	roleHeader          = "X-Hotline-Role"
+	effectiveRoleHeader = "X-Hotline-Effective-Role"
+	// viewAsHeader lets an administrator see the dashboard as another role.
+	// It is read from the browser and never forwarded.
+	viewAsHeader = "X-Hotline-View-As"
+	// bootstrapHeader tells crm-service the names of the users file, so its
+	// account list shows them and nobody creates an account of that name.
+	bootstrapHeader = "X-Hotline-Bootstrap-Users"
+	// crmInternal is crm-service's own corner (login checks); never proxied.
+	crmInternal = "/internal"
 )
 
 // personaID is the shape of an agent id; anything else is dropped.
 var personaID = regexp.MustCompile(`^[a-z0-9-]{1,64}$`)
 
+// roles returns the platform role of a request and the role it acts in.
+// Without a login (local and browser-test stacks) every visitor is an
+// administrator; crm-service still keeps anonymous visitors read-only
+// unless public writes are on. Only an administrator may act as another
+// role, by sending X-Hotline-View-As.
+func (s *Service) roles(r *http.Request) (role, effective api.PlatformRole) {
+	role = RoleFrom(r.Context())
+	if s.auth == nil {
+		role = api.PlatformRoleAdmin
+	}
+	if !api.ValidPlatformRole(string(role)) {
+		// Cannot happen behind the login; never hand out more than the least.
+		role = api.PlatformRoleAgentL1
+	}
+	effective = role
+	if as := r.Header.Get(viewAsHeader); role == api.PlatformRoleAdmin && api.ValidPlatformRole(as) {
+		effective = api.PlatformRole(as)
+	}
+	return role, effective
+}
+
 // crmProxy forwards /api/v1/crm/* to crm-service's internal API at /v1/*.
 // The target comes from the configuration, never from the request. Inbound
 // credentials and X-Hotline-* headers are dropped; the proxy sets
-// X-Hotline-User (the signed-in user, or "anonymous") and passes a
-// well-formed X-Hotline-Persona. The persona is a simulation, not
-// authorisation (docs/adr/0008-telco-crm-mcp.md).
+// X-Hotline-User (the signed-in user, or "anonymous"), X-Hotline-Role and
+// X-Hotline-Effective-Role, and passes a well-formed X-Hotline-Persona. The
+// persona is a simulation, not authorisation
+// (docs/adr/0008-telco-crm-mcp.md); the role is authorisation.
 func (s *Service) crmProxy() http.Handler {
 	if s.cfg.CRMAddr == "" {
 		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -36,6 +72,7 @@ func (s *Service) crmProxy() http.Handler {
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			persona := pr.In.Header.Get(personaHeader)
+			role, effective := s.roles(pr.In)
 			pr.SetURL(target)
 			pr.Out.URL.Path = "/v1" + strings.TrimPrefix(pr.In.URL.Path, crmPrefix)
 			pr.Out.URL.RawPath = ""
@@ -56,8 +93,13 @@ func (s *Service) crmProxy() http.Handler {
 				user = "anonymous"
 			}
 			h.Set(userHeader, user)
+			h.Set(roleHeader, string(role))
+			h.Set(effectiveRoleHeader, string(effective))
 			if personaID.MatchString(persona) {
 				h.Set(personaHeader, persona)
+			}
+			if s.auth != nil && strings.HasPrefix(pr.Out.URL.Path, "/v1/users") {
+				h.Set(bootstrapHeader, strings.Join(s.auth.bootstrapUsers(), ","))
 			}
 		},
 		// Server-sent events must not wait in a buffer.
@@ -75,6 +117,10 @@ func (s *Service) crmProxy() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !cleanCRMPath(r.URL) {
 			jsonError(w, http.StatusBadRequest, "invalid path")
+			return
+		}
+		if rest := strings.TrimPrefix(r.URL.Path, crmPrefix); rest == crmInternal || strings.HasPrefix(rest, crmInternal+"/") {
+			jsonError(w, http.StatusNotFound, "not found")
 			return
 		}
 		if r.ContentLength > crmMaxBody {

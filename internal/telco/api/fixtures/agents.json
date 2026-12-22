@@ -11,7 +11,7 @@
         "max_discount_percent": 0,
         "allowed_changes": ["credit", "add_option"],
         "can_decide_cases": false,
-        "tools": ["find_customer", "verify_customer_identity", "get_customer_overview", "list_invoices", "run_diagnostics", "run_remote_action", "quote_bundle", "request_change", "confirm_change", "escalate_case", "get_case", "get_my_policy"]
+        "tools": ["find_customer", "verify_customer_identity", "get_customer_overview", "list_invoices", "run_diagnostics", "run_remote_action", "quote_bundle", "request_change", "confirm_change", "escalate_case", "get_case", "get_my_policy", "list_catalog", "check_fiber_availability", "get_customer_timeline", "schedule_cancellation", "apply_retention_offer"]
       }
     },
     {
@@ -25,7 +25,7 @@
         "max_discount_percent": 10,
         "allowed_changes": ["credit", "plan_change", "add_option"],
         "can_decide_cases": true,
-        "tools": ["find_customer", "verify_customer_identity", "get_customer_overview", "list_invoices", "run_diagnostics", "run_remote_action", "quote_bundle", "request_change", "confirm_change", "escalate_case", "get_case", "list_l2_queue", "decide_case", "get_my_policy"]
+        "tools": ["find_customer", "verify_customer_identity", "get_customer_overview", "list_invoices", "run_diagnostics", "run_remote_action", "quote_bundle", "request_change", "confirm_change", "escalate_case", "get_case", "list_l2_queue", "decide_case", "get_my_policy", "list_catalog", "check_fiber_availability", "get_customer_timeline", "schedule_cancellation", "apply_retention_offer"]
       }
     },
     {

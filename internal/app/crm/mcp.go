@@ -54,7 +54,9 @@ var null = json.RawMessage("null")
 const mcpInstructions = "CRM of HelvetiaTel AG, a fictional Swiss telco; all data is synthetic. " +
 	"Find the customer, verify the caller with verify_customer_identity before anything customer-specific, " +
 	"and pass the verification_id on. Changes are drafts: read the summary to the caller, then confirm_change. " +
-	"Escalated or denied outcomes are normal answers: tell the caller the case number or the reason."
+	"Escalated or denied outcomes are normal answers: tell the caller the case number or the reason. " +
+	"A customer who wants to leave: schedule_cancellation names the end date and any fee; " +
+	"apply_retention_offer takes a contract under notice back."
 
 // visibleTools are the tools an agent may list and call.
 func (m *mcpServer) visibleTools(agent string) []string {

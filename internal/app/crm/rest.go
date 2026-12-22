@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/dyprodg/hotline-platform/internal/telco"
@@ -17,11 +18,20 @@ import (
 // Identity headers set by wallboard-api's proxy. They are trusted only on
 // this port, which only the proxy reaches (NetworkPolicy).
 const (
-	userHeader     = "X-Hotline-User"
-	personaHeader  = "X-Hotline-Persona"
-	anonymous      = "anonymous"
-	defaultPersona = telco.AgentL1
-	maxStreams     = 200
+	userHeader    = "X-Hotline-User"
+	personaHeader = "X-Hotline-Persona"
+	// effectiveRoleHeader is the platform role the signed-in account acts
+	// in (an administrator may view the dashboard as another role; the
+	// account's own role travels in X-Hotline-Role). Without it the caller
+	// is trusted tooling on the internal port and acts as an administrator.
+	effectiveRoleHeader = "X-Hotline-Effective-Role"
+	// bootstrapHeader lists the accounts of wallboard-api's users file.
+	bootstrapHeader = "X-Hotline-Bootstrap-Users"
+	anonymous       = "anonymous"
+	defaultPersona  = telco.AgentL1
+	maxStreams      = 200
+	// internalPrefix marks routes for wallboard-api itself, never proxied.
+	internalPrefix = "/v1/internal/"
 )
 
 // APIHandler returns the internal REST API (port 8080).
@@ -47,6 +57,7 @@ func (s *Service) APIHandler() http.Handler {
 	mux.HandleFunc("GET /v1/events", s.events)
 	mux.HandleFunc("POST /v1/calllab/runs", s.callLab)
 	mux.HandleFunc("POST /v1/demo/reset", s.reset)
+	s.routesV3(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, api.ErrNotFound, "no such route")
 	})
@@ -70,8 +81,16 @@ func (s *Service) guardWrites(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+		// A DELETE without a body has nothing to type, and a browser never
+		// sends one across origins without a preflight.
+		bodiless := r.Method == http.MethodDelete && r.ContentLength == 0
+		if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); !bodiless && (err != nil || mt != "application/json") {
 			writeError(w, http.StatusUnsupportedMediaType, api.ErrUnsupportedMediaType, "send Content-Type: application/json")
+			return
+		}
+		// A login check changes nothing; its own limits apply (authVerify).
+		if strings.HasPrefix(r.URL.Path, internalPrefix) {
+			next.ServeHTTP(w, r)
 			return
 		}
 		if !s.writes.allow() {
@@ -263,9 +282,11 @@ func (s *Service) action(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
+// catalog answers the live catalog: products (archived ones with active
+// false), Kombi bundles, the Family Advantage, retention offers and price
+// announcements.
 func (s *Service) catalog(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"products": telco.Products(), "bundles": telco.Bundles(),
-		"family_discount_percent": telco.FamilyDiscountPercent})
+	writeJSON(w, http.StatusOK, s.eng.Catalog())
 }
 
 func (s *Service) quote(w http.ResponseWriter, r *http.Request) {

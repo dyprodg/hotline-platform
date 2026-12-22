@@ -25,6 +25,7 @@ import (
 
 	kpiv1 "github.com/dyprodg/hotline-platform/gen/hotline/kpi/v1"
 	"github.com/dyprodg/hotline-platform/internal/platform"
+	"github.com/dyprodg/hotline-platform/internal/telco/api"
 )
 
 // Config controls the service.
@@ -106,6 +107,7 @@ func New(cfg Config, log *slog.Logger, reg prometheus.Registerer, ready *platfor
 		s.responses.WithLabelValues(c)
 	}
 	reg.MustRegister(s.clientsGauge, s.pushes, s.lastPush, s.responses)
+	cfg.Auth.CRMAddr = cfg.CRMAddr
 	auth, err := NewAuth(cfg.Auth, log, reg)
 	if err != nil {
 		return nil, err
@@ -203,7 +205,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/session", s.session)
 	// Method patterns: a method-less pattern would conflict with "GET /".
 	crm := s.crmProxy()
-	for _, m := range []string{http.MethodGet, http.MethodPost, http.MethodPatch} {
+	for _, m := range []string{http.MethodGet, http.MethodPost, http.MethodPatch, http.MethodPut, http.MethodDelete} {
 		mux.Handle(m+" /api/v1/crm/", crm)
 	}
 	mux.HandleFunc("GET /api/v1/monitoring/status", s.monitoringStatus)
@@ -215,14 +217,23 @@ func (s *Service) Handler() http.Handler {
 	return s.count(s.secure(h))
 }
 
-// session tells the front end whether a login is in use and who is signed
-// in. Without a session the login middleware has already answered 401.
+// session tells the front end whether a login is in use, who is signed in,
+// in which platform role, and which pages that role may open. An
+// administrator who sends X-Hotline-View-As gets the pages of that role as
+// effective_role. Without a session the login middleware has already
+// answered 401. Without a login there is no account: the answer is
+// {"auth": false}, and the role fields only appear for a view-as request.
 func (s *Service) session(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	body := map[string]any{"auth": s.auth != nil}
-	if u := UserFrom(r.Context()); u != "" {
-		body["user"] = u
+	p := principalFrom(r.Context())
+	if p.User != "" {
+		body["user"], body["display_name"] = p.User, p.DisplayName
+	}
+	if role, effective := s.roles(r); p.User != "" || effective != role {
+		body["role"], body["effective_role"] = role, effective
+		body["allowed_routes"] = api.AllowedRoutesFor(effective)
 	}
 	_ = json.NewEncoder(w).Encode(body)
 }

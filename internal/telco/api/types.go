@@ -79,6 +79,29 @@ const (
 	EventDemoReset        EventKind = "demo.reset"
 )
 
+// Event kinds of v3: accounts, the editable catalog, customer master data,
+// the contract lifecycle and billing.
+const (
+	EventUserCreated           EventKind = "user.created"
+	EventUserUpdated           EventKind = "user.updated"
+	EventUserPasswordReset     EventKind = "user.password_reset"
+	EventUserDeleted           EventKind = "user.deleted"
+	EventProductSaved          EventKind = "catalog.product_saved"
+	EventProductArchived       EventKind = "catalog.product_archived"
+	EventBundleSaved           EventKind = "catalog.bundle_saved"
+	EventRetentionSaved        EventKind = "catalog.retention_saved"
+	EventPriceAnnounced        EventKind = "catalog.price_announced"
+	EventCustomerCreated       EventKind = "customer.created"
+	EventCustomerUpdated       EventKind = "customer.updated"
+	EventCancellationScheduled EventKind = "contract.cancellation_scheduled"
+	EventContractRetained      EventKind = "contract.retained"
+	EventLifecycleAdvanced     EventKind = "lifecycle.advanced"
+	EventInvoiceCreated        EventKind = "invoice.created"
+	EventInvoiceItemAdded      EventKind = "invoice.item_added"
+	EventInvoicePaid           EventKind = "invoice.paid"
+	EventInvoiceDunning        EventKind = "invoice.dunning"
+)
+
 // EdgeID is one edge of the traffic flow view (/flow). Core-traffic edges
 // are derived from wallboard snapshots; CRM edges come from CRMEvent.
 type EdgeID string
@@ -128,6 +151,142 @@ const (
 // Roles lists every role.
 var Roles = []Role{RoleAIVoiceL1, RoleAIVoiceL2, RoleL1Agent, RoleL2Specialist, RoleSupervisor}
 
+// PlatformRole is what a signed-in dashboard user may see and do. It is
+// separate from Role: an agent profile decides the CRM policy of a persona,
+// a platform role decides which pages and administrative routes a real
+// account may use.
+type PlatformRole string
+
+// Platform roles.
+const (
+	PlatformRoleAgentL1        PlatformRole = "agent_l1"
+	PlatformRoleAgentL2        PlatformRole = "agent_l2"
+	PlatformRoleWFMPlanner     PlatformRole = "wfm_planner"
+	PlatformRoleProductManager PlatformRole = "product_manager"
+	PlatformRoleSupervisor     PlatformRole = "supervisor"
+	PlatformRoleAdmin          PlatformRole = "admin"
+)
+
+// PlatformRoles lists every platform role, least privileged first.
+var PlatformRoles = []PlatformRole{
+	PlatformRoleAgentL1, PlatformRoleAgentL2, PlatformRoleWFMPlanner,
+	PlatformRoleProductManager, PlatformRoleSupervisor, PlatformRoleAdmin,
+}
+
+// ValidPlatformRole reports whether s names a platform role.
+func ValidPlatformRole(s string) bool {
+	for _, r := range PlatformRoles {
+		if string(r) == s {
+			return true
+		}
+	}
+	return false
+}
+
+// Routes are the pages of the single-page front end, in navigation order.
+var Routes = []string{
+	"/", "/wallboard", "/flow", "/crm", "/catalog", "/queues", "/agents", "/call-lab",
+	"/report", "/wfm", "/inbox", "/portal", "/workspace", "/voice", "/finops", "/admin/users",
+}
+
+// roleRoutes are the pages of each role besides the administrator, who sees
+// every page.
+var roleRoutes = map[PlatformRole][]string{
+	PlatformRoleAgentL1:        {"/", "/wallboard", "/flow", "/crm", "/catalog", "/call-lab", "/inbox", "/portal", "/workspace", "/voice"},
+	PlatformRoleAgentL2:        {"/", "/wallboard", "/flow", "/crm", "/catalog", "/queues", "/call-lab", "/inbox", "/portal", "/workspace", "/voice"},
+	PlatformRoleWFMPlanner:     {"/", "/wallboard", "/flow", "/queues", "/agents", "/report", "/wfm", "/finops"},
+	PlatformRoleProductManager: {"/", "/wallboard", "/flow", "/crm", "/catalog", "/report", "/portal", "/finops"},
+	PlatformRoleSupervisor: {"/", "/wallboard", "/flow", "/crm", "/catalog", "/queues", "/agents", "/call-lab",
+		"/report", "/wfm", "/inbox", "/portal", "/workspace", "/voice", "/finops"},
+}
+
+// AllowedRoutesFor lists the front-end pages a role may open, in navigation
+// order. An unknown role sees nothing.
+func AllowedRoutesFor(role PlatformRole) []string {
+	if role == PlatformRoleAdmin {
+		return append([]string(nil), Routes...)
+	}
+	return append([]string{}, roleRoutes[role]...)
+}
+
+// User account sources.
+const (
+	// UserSourceBootstrap marks an account of wallboard-api's users file
+	// (AUTH_USERS_FILE). It is always an administrator and cannot be changed
+	// through the API.
+	UserSourceBootstrap = "bootstrap"
+	// UserSourceCRM marks an account kept by crm-service.
+	UserSourceCRM = "crm"
+)
+
+// MinPasswordLength is the shortest password an account may get.
+const MinPasswordLength = 10
+
+// UserAccount is a dashboard account. It never carries a password or its
+// hash; HasPassword tells whether the account can sign in at all.
+type UserAccount struct {
+	Username    string       `json:"username"`
+	DisplayName string       `json:"display_name"`
+	Email       string       `json:"email"`
+	Role        PlatformRole `json:"role"`
+	Active      bool         `json:"active"`
+	AgentID     string       `json:"agent_id,omitempty"` // linked agent profile, for example marco-l2
+	CreatedAt   string       `json:"created_at"`
+	UpdatedAt   string       `json:"updated_at"`
+	Source      string       `json:"source"` // bootstrap | crm
+	HasPassword bool         `json:"has_password"`
+}
+
+// UserCreateRequest creates an account. Administrators only.
+type UserCreateRequest struct {
+	Username    string       `json:"username"`
+	DisplayName string       `json:"display_name"`
+	Email       string       `json:"email"`
+	Role        PlatformRole `json:"role"`
+	Password    string       `json:"password"` // at least MinPasswordLength characters
+	AgentID     string       `json:"agent_id,omitempty"`
+}
+
+// UserPatch changes an account. Absent fields stay as they are.
+type UserPatch struct {
+	DisplayName *string       `json:"display_name,omitempty"`
+	Email       *string       `json:"email,omitempty"`
+	Role        *PlatformRole `json:"role,omitempty"`
+	Active      *bool         `json:"active,omitempty"`
+	AgentID     *string       `json:"agent_id,omitempty"`
+}
+
+// PasswordResetRequest sets a new password on an account.
+type PasswordResetRequest struct {
+	Password string `json:"password"`
+}
+
+// AuthVerifyRequest asks crm-service to check a login (internal port only).
+type AuthVerifyRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+// AuthVerifyResult answers a login check. Tag is a fingerprint of the
+// password hash: a session carries it and ends when it changes.
+type AuthVerifyResult struct {
+	OK          bool         `json:"ok"`
+	Username    string       `json:"username,omitempty"`
+	Role        PlatformRole `json:"role,omitempty"`
+	DisplayName string       `json:"display_name,omitempty"`
+	Tag         string       `json:"tag,omitempty"`
+}
+
+// AuthUserStatus tells wallboard-api whether a session of a CRM account is
+// still good (internal port only).
+type AuthUserStatus struct {
+	Exists      bool         `json:"exists"`
+	Active      bool         `json:"active"`
+	Role        PlatformRole `json:"role,omitempty"`
+	DisplayName string       `json:"display_name,omitempty"`
+	Tag         string       `json:"tag,omitempty"`
+}
+
 // Enumerated string values of the DTOs below.
 const (
 	AgentKindHuman = "human"
@@ -151,6 +310,65 @@ const (
 	ActionRebootRouter = "reboot_router"
 	ActionResetTVBox   = "reset_tv_box"
 	ActionOptimizeWiFi = "optimize_wifi"
+)
+
+// Enumerated string values of the v3 lifecycle and billing DTOs.
+const (
+	CustomerStatusActive    = "active"
+	CustomerStatusSuspended = "suspended"
+	CustomerStatusCancelled = "cancelled"
+
+	ContractStatusActive              = "active"
+	ContractStatusEnding              = "ending" // v2: cancellation approved by level 2
+	ContractStatusPendingCancellation = "pending_cancellation"
+	ContractStatusTerminated          = "terminated"
+
+	DeviceStatusOnline        = "online"
+	DeviceStatusSuspended     = "suspended"
+	DeviceStatusDeprovisioned = "deprovisioned"
+
+	CancelOrdinary        = "ordinary"
+	CancelExtraordinary   = "extraordinary"
+	CancelProviderDunning = "provider_dunning"
+	CancelProviderFraud   = "provider_fraud"
+
+	CancelledByCustomer = "customer"
+	CancelledByProvider = "provider"
+
+	InvoiceOpen                 = "open"
+	InvoicePaid                 = "paid"
+	InvoiceOverdue              = "overdue"
+	InvoiceDisputed             = "disputed"
+	InvoiceCredited             = "credited"
+	InvoiceReminder1            = "reminder_1"
+	InvoiceReminder2            = "reminder_2"
+	InvoiceDunningSuspended     = "dunning_suspended"
+	InvoiceTerminatedByProvider = "terminated_by_provider"
+
+	PaymentQRBill = "qr_bill"
+	PaymentLSV    = "lsv"
+	PaymentCard   = "card"
+	PaymentTWINT  = "twint"
+)
+
+// CancellationModes lists the ways a contract can be cancelled.
+var CancellationModes = []string{CancelOrdinary, CancelExtraordinary, CancelProviderDunning, CancelProviderFraud}
+
+// PaymentMethods lists the accepted payment methods.
+var PaymentMethods = []string{PaymentQRBill, PaymentLSV, PaymentCard, PaymentTWINT}
+
+// Billing constants. Prices include VAT; the Swiss standard rate is 8.1 %.
+const (
+	VATRateBps = 810
+	// CreditorIBAN is HelvetiaTel's synthetic account (check digits 00,
+	// never valid).
+	CreditorIBAN = "CH00 0070 0110 0061 1600 2" //nolint:gosec // a synthetic account number, not a credential
+	// Reminder fees of the first and second reminder.
+	DunningFee1Rappen = 2000
+	DunningFee2Rappen = 3500
+	// MaxEarlyTerminationFeeRappen caps the fee of an extraordinary
+	// cancellation inside the minimum term.
+	MaxEarlyTerminationFeeRappen = 40000
 )
 
 // List limits; larger requested limits are clamped.
@@ -212,6 +430,10 @@ type Customer struct {
 	IBAN          string `json:"iban"`           // masked, check digits 00
 	Status        string `json:"status"`         // active | suspended | cancelled
 	CustomerSince string `json:"customer_since"` // YYYY-MM-DD
+	Street        string `json:"street,omitempty"`
+	// PostalCode is half of what verifies a caller, so it is only set on the
+	// 360° view and on master data answers, never on search results.
+	PostalCode string `json:"postal_code,omitempty"`
 }
 
 // CustomerOverview is the 360° view.
@@ -222,6 +444,9 @@ type CustomerOverview struct {
 	Devices   []Device          `json:"devices"`
 	OpenCases []SecondLevelCase `json:"open_cases"`
 	Invoices  []Invoice         `json:"invoices"`
+	// Coverage is the fibre availability at the customer's address; set on
+	// the answer to an onboarding.
+	Coverage *Coverage `json:"coverage,omitempty"`
 }
 
 // Contract is one product subscription.
@@ -230,10 +455,24 @@ type Contract struct {
 	CustomerID    string `json:"customer_id"`
 	Product       string `json:"product"`
 	Kind          string `json:"kind"`   // mobile | internet | tv | landline
-	Status        string `json:"status"` // active | ending | cancelled
+	Status        string `json:"status"` // active | ending | pending_cancellation | terminated
 	StartDate     string `json:"start_date"`
 	MinTermEnd    string `json:"min_term_end"`
 	MonthlyRappen int64  `json:"monthly_rappen"`
+
+	Code                      string `json:"code,omitempty"` // catalog code
+	NoticeDays                int    `json:"notice_days,omitempty"`
+	CancellationReason        string `json:"cancellation_reason,omitempty"`
+	CancelledBy               string `json:"cancelled_by,omitempty"` // customer | provider
+	CancelledAt               string `json:"cancelled_at,omitempty"` // RFC 3339
+	EffectiveDate             string `json:"effective_date,omitempty"`
+	EarlyTerminationFeeRappen int64  `json:"early_termination_fee_rappen,omitempty"`
+	RetentionOfferCode        string `json:"retention_offer_code,omitempty"`
+	RetentionDiscountPercent  int    `json:"retention_discount_percent,omitempty"`
+	RetentionUntil            string `json:"retention_until,omitempty"`
+	// SpecialCancellationUntil is the last day of the fee-free cancellation
+	// right a price announcement gives.
+	SpecialCancellationUntil string `json:"special_cancellation_until,omitempty"`
 }
 
 // BundleSummary is the customer's Kombi bundle.
@@ -250,8 +489,28 @@ type Invoice struct {
 	CustomerID   string `json:"customer_id"`
 	Period       string `json:"period"` // YYYY-MM
 	AmountRappen int64  `json:"amount_rappen"`
-	Status       string `json:"status"` // open | paid | overdue | credited
+	Status       string `json:"status"` // open | paid | overdue | disputed | credited | reminder_1 | reminder_2 | dunning_suspended | terminated_by_provider
 	DueDate      string `json:"due_date"`
+
+	LineItems        []InvoiceLineItem `json:"line_items,omitempty"`
+	SubtotalRappen   int64             `json:"subtotal_rappen,omitempty"` // without VAT
+	VATRappen        int64             `json:"vat_rappen,omitempty"`      // contained in AmountRappen
+	DunningLevel     int               `json:"dunning_level,omitempty"`   // 0..3
+	DunningFeeRappen int64             `json:"dunning_fee_rappen,omitempty"`
+	QRReference      string            `json:"qr_reference,omitempty"` // 27 digits, synthetic
+	CreditorIBAN     string            `json:"creditor_iban,omitempty"`
+	PaidAt           string            `json:"paid_at,omitempty"`
+	PaymentMethod    string            `json:"payment_method,omitempty"` // qr_bill | lsv | card | twint
+}
+
+// InvoiceLineItem is one position of an invoice. Amounts include VAT at
+// VATRateBps (basis points); a credit is a negative position.
+type InvoiceLineItem struct {
+	Description string `json:"description"`
+	Quantity    int64  `json:"quantity"`
+	UnitRappen  int64  `json:"unit_rappen"`
+	TotalRappen int64  `json:"total_rappen"`
+	VATRateBps  int    `json:"vat_rate_bps"`
 }
 
 // Device is customer premises equipment or a SIM.
@@ -260,9 +519,11 @@ type Device struct {
 	CustomerID string `json:"customer_id"`
 	Kind       string `json:"kind"` // router | tv_box | ont | sim
 	Model      string `json:"model"`
-	Status     string `json:"status"` // online | degraded | offline
+	Status     string `json:"status"` // online | degraded | offline | suspended | deprovisioned
 	Firmware   string `json:"firmware"`
 	LastSeen   string `json:"last_seen"` // RFC 3339
+	// ContractID is the contract the device came with.
+	ContractID string `json:"contract_id,omitempty"`
 }
 
 // DiagnosticCheck is one step of a diagnosis.
@@ -497,4 +758,139 @@ type MonitoringStatus struct {
 	Configured bool              `json:"configured"`
 	Targets    MonitoringTargets `json:"targets"`
 	Alerts     []MonitoringAlert `json:"alerts"`
+}
+
+// Coverage answers a fibre availability check for a Swiss postcode.
+type Coverage struct {
+	PostalCode         string `json:"postal_code"`
+	City               string `json:"city"`
+	Fiber10G           bool   `json:"fiber_10g"`
+	Fiber1G            bool   `json:"fiber_1g"`
+	Home5G             bool   `json:"home_5g"`
+	MaxDownMbit        int    `json:"max_down_mbit"`
+	RecommendedProduct string `json:"recommended_product"`
+	Note               string `json:"note"`
+}
+
+// CustomerCreateRequest onboards a customer. Contact data stays synthetic:
+// phone and e-mail may be left empty and are then generated.
+type CustomerCreateRequest struct {
+	Name       string   `json:"name"`
+	Segment    string   `json:"segment"`  // private | business
+	Language   string   `json:"language"` // de | fr | it | en
+	Street     string   `json:"street"`
+	PostalCode string   `json:"postal_code"`
+	City       string   `json:"city"`
+	BirthDate  string   `json:"birth_date"` // YYYY-MM-DD
+	Phone      string   `json:"phone,omitempty"`
+	Email      string   `json:"email,omitempty"`
+	Products   []string `json:"products"` // catalog codes
+}
+
+// CustomerPatch edits master data. Absent fields stay as they are.
+type CustomerPatch struct {
+	Name       *string `json:"name,omitempty"`
+	Email      *string `json:"email,omitempty"`
+	Phone      *string `json:"phone,omitempty"`
+	Language   *string `json:"language,omitempty"`
+	Segment    *string `json:"segment,omitempty"`
+	Street     *string `json:"street,omitempty"`
+	PostalCode *string `json:"postal_code,omitempty"`
+	City       *string `json:"city,omitempty"`
+	Status     *string `json:"status,omitempty"`
+}
+
+// CustomerUpdateResult answers a master data edit. MoveWarning is set when
+// the customer moved to an address their internet product does not reach.
+type CustomerUpdateResult struct {
+	Customer    Customer `json:"customer"`
+	Coverage    Coverage `json:"coverage"`
+	MoveWarning string   `json:"move_warning,omitempty"`
+}
+
+// CancellationRequest schedules the cancellation of one contract.
+type CancellationRequest struct {
+	Mode           string `json:"mode"` // ordinary | extraordinary | provider_dunning | provider_fraud
+	Reason         string `json:"reason"`
+	VerificationID string `json:"verification_id,omitempty"`
+}
+
+// RetentionRequest saves a contract under notice with a retention offer.
+type RetentionRequest struct {
+	OfferCode      string `json:"offer_code"`
+	Reason         string `json:"reason"`
+	VerificationID string `json:"verification_id,omitempty"`
+}
+
+// ContractResult answers a cancellation or a retention.
+type ContractResult struct {
+	Contract Contract           `json:"contract"`
+	Outcome  Outcome            `json:"outcome"` // ok | denied | verification_required
+	Message  string             `json:"message"`
+	Trace    []PolicyTraceEntry `json:"trace"`
+}
+
+// PendingCancellation is one contract under notice.
+type PendingCancellation struct {
+	CustomerID                string `json:"customer_id"`
+	CustomerName              string `json:"customer_name"`
+	ContractID                string `json:"contract_id"`
+	Product                   string `json:"product"`
+	Status                    string `json:"status"`
+	EffectiveDate             string `json:"effective_date"`
+	CancelledBy               string `json:"cancelled_by,omitempty"`
+	CancellationReason        string `json:"cancellation_reason,omitempty"`
+	EarlyTerminationFeeRappen int64  `json:"early_termination_fee_rappen,omitempty"`
+	DaysLeft                  int    `json:"days_left"`
+}
+
+// LifecycleStatus is where the contract lifecycle stands. LifecycleDate is
+// the business date the ticker has reached; it only moves when advanced.
+type LifecycleStatus struct {
+	LifecycleDate           string                `json:"lifecycle_date"`
+	PendingCancellations    []PendingCancellation `json:"pending_cancellations"`
+	TerminatedCount         int                   `json:"terminated_count"`
+	SuspendedCustomersCount int                   `json:"suspended_customers_count"`
+	DunningInvoicesCount    int                   `json:"dunning_invoices_count"`
+}
+
+// LifecycleAdvanceRequest moves the lifecycle date forward.
+type LifecycleAdvanceRequest struct {
+	Days int `json:"days"` // 0..365
+}
+
+// LifecycleAdvanceResult lists what an advance carried out.
+type LifecycleAdvanceResult struct {
+	LifecycleDate        string     `json:"lifecycle_date"`
+	TerminatedContracts  []Contract `json:"terminated_contracts"`
+	DeprovisionedDevices []Device   `json:"deprovisioned_devices"`
+	GeneratedInvoices    []Invoice  `json:"generated_invoices"`
+}
+
+// InvoiceCreateRequest creates a manual invoice.
+type InvoiceCreateRequest struct {
+	Period    string            `json:"period"`   // YYYY-MM
+	DueDate   string            `json:"due_date"` // YYYY-MM-DD
+	LineItems []InvoiceLineItem `json:"line_items"`
+}
+
+// PaymentRequest records a payment of an invoice.
+type PaymentRequest struct {
+	Method    string `json:"method"` // qr_bill | lsv | card | twint
+	Reference string `json:"reference,omitempty"`
+}
+
+// DunningRequest moves an invoice one dunning stage further.
+type DunningRequest struct {
+	Reason string `json:"reason,omitempty"`
+}
+
+// TimelineEvent is one entry of a customer's history.
+type TimelineEvent struct {
+	Seq     int64     `json:"seq"` // journal sequence; 0 for history older than the journal
+	TS      string    `json:"ts"`
+	Kind    EventKind `json:"kind"`
+	Actor   string    `json:"actor"`
+	Via     string    `json:"via,omitempty"`
+	Summary string    `json:"summary"`
 }

@@ -3,6 +3,7 @@ package telco
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/dyprodg/hotline-platform/internal/telco/api"
@@ -42,10 +43,9 @@ type Customer struct {
 	LastFailedAt        string         `json:"last_failed_at,omitempty"`
 }
 
-// Contract is a subscription with its catalog code.
+// Contract is a subscription. Its catalog code is api.Contract.Code.
 type Contract struct {
 	api.Contract
-	Code string `json:"code"`
 }
 
 // Telemetry is the simulated state a diagnosis reads.
@@ -65,6 +65,13 @@ type Device struct {
 	api.Device
 	Telemetry Telemetry `json:"telemetry"`
 	Faults    []string  `json:"faults"`
+}
+
+// User is a dashboard account with its password hash. The hash never leaves
+// the engine: every API answers with the embedded api.UserAccount only.
+type User struct {
+	api.UserAccount
+	PasswordHash string `json:"password_hash,omitempty"` // Argon2id, PHC format; empty: cannot sign in
 }
 
 // Change is a change request and what became of it.
@@ -93,18 +100,33 @@ type State struct {
 	Changes       map[string]*Change       `json:"changes"`
 	Verifications map[string]*Verification `json:"verifications"`
 	Counters      map[string]int64         `json:"counters"`
+
+	// Users are the accounts crm-service keeps (v3).
+	Users []*User `json:"users"`
+	// The editable catalog (v3).
+	CatalogProducts       []Product           `json:"catalog_products"`
+	CatalogBundles        []Bundle            `json:"catalog_bundles"`
+	FamilyDiscountPercent int                 `json:"family_discount_percent"`
+	RetentionOffers       []RetentionOffer    `json:"retention_offers"`
+	PriceAnnouncements    []PriceAnnouncement `json:"price_announcements"`
+	// LifecycleDate is the business date of the contract lifecycle
+	// (YYYY-MM-DD). It starts on the seed day and only moves when advanced.
+	LifecycleDate string `json:"lifecycle_date"`
 }
 
 // Counter names.
 const (
-	counterChange   = "change"
-	counterCase     = "case"
-	counterReceipt  = "receipt"
-	counterContract = "contract"
-	counterDevice   = "device"
+	counterChange       = "change"
+	counterCase         = "case"
+	counterReceipt      = "receipt"
+	counterContract     = "contract"
+	counterDevice       = "device"
+	counterCustomer     = "customer"
+	counterInvoice      = "invoice"
+	counterAnnouncement = "announcement"
 )
 
-// clone deep-copies the state. The state is small (20 customers), so a JSON
+// clone deep-copies the state. The state is small (30 customers), so a JSON
 // round trip is cheap and cannot forget a field.
 func (s *State) clone() *State {
 	b, err := json.Marshal(s)
@@ -160,27 +182,125 @@ func (c *Customer) device(id string) *Device {
 	return nil
 }
 
-// activeCodes are the catalog codes of the active contracts.
+// catalog is the live catalog as the pricing engine reads it.
+func (s *State) catalog() Catalog {
+	return Catalog{Products: s.CatalogProducts, Bundles: s.CatalogBundles, FamilyDiscountPercent: s.FamilyDiscountPercent}
+}
+
+func (s *State) user(name string) *User {
+	for _, u := range s.Users {
+		if u.Username == name {
+			return u
+		}
+	}
+	return nil
+}
+
+func (s *State) retentionOffer(code string) *RetentionOffer {
+	for i := range s.RetentionOffers {
+		if s.RetentionOffers[i].Code == code {
+			return &s.RetentionOffers[i]
+		}
+	}
+	return nil
+}
+
+// nextContractID and nextDeviceID count on from the last id and skip ids
+// already in use, so the two id ranges of the seed can never collide.
+func (s *State) nextContractID() string {
+	for {
+		s.Counters[counterContract]++
+		id := fmt.Sprintf("K-%d", s.Counters[counterContract])
+		if !slices.ContainsFunc(s.Customers, func(c *Customer) bool { return c.contract(id) != nil }) {
+			return id
+		}
+	}
+}
+
+func (s *State) nextDeviceID() string {
+	for {
+		s.Counters[counterDevice]++
+		id := fmt.Sprintf("D-%d", s.Counters[counterDevice])
+		if !slices.ContainsFunc(s.Customers, func(c *Customer) bool { return c.device(id) != nil }) {
+			return id
+		}
+	}
+}
+
+func (c *Customer) contract(id string) *Contract {
+	for _, k := range c.Contracts {
+		if k.ID == id {
+			return k
+		}
+	}
+	return nil
+}
+
+func (c *Customer) invoice(id string) *api.Invoice {
+	for _, inv := range c.Invoices {
+		if inv.ID == id {
+			return inv
+		}
+	}
+	return nil
+}
+
+// inService reports whether a contract is still delivered and billed: an
+// active one, and one under notice until its effective date.
+func inService(status string) bool {
+	return status == api.ContractStatusActive || status == api.ContractStatusPendingCancellation ||
+		status == api.ContractStatusEnding
+}
+
+// underNotice reports whether a contract waits for its termination.
+func underNotice(status string) bool {
+	return status == api.ContractStatusPendingCancellation || status == api.ContractStatusEnding
+}
+
+// activeCodes are the catalog codes of the active contracts: what the
+// customer keeps, the base of quotes and changes.
 func (c *Customer) activeCodes() []string {
 	var codes []string
 	for _, k := range c.Contracts {
-		if k.Status == "active" {
+		if k.Status == api.ContractStatusActive {
 			codes = append(codes, k.Code)
 		}
 	}
 	return codes
 }
 
-// bundle summarises the Kombi bundle of the active contracts.
-func (c *Customer) bundle() *api.BundleSummary {
-	p, err := Price(c.activeCodes())
-	if err != nil || p.Bundle == nil {
+// priced prices what the customer pays today: every contract in service at
+// its agreed monthly price (a retention offer lowers it), with the Kombi
+// bundle and the Family Advantage of the live catalog.
+func (c *Customer) priced(cat Catalog) Priced {
+	var items []pricedItem
+	for _, k := range c.Contracts {
+		if !inService(k.Status) {
+			continue
+		}
+		p, ok := cat.Product(k.Code)
+		if !ok {
+			p = Product{Code: k.Code, Name: k.Product, Kind: ProductKind(k.Kind), ContractKind: ProductKind(k.Kind)}
+		}
+		label := p.Name
+		if k.RetentionDiscountPercent > 0 {
+			label += fmt.Sprintf(" (retention offer, %d %% off)", k.RetentionDiscountPercent)
+		}
+		items = append(items, pricedItem{product: p, monthly: k.MonthlyRappen, label: label})
+	}
+	return cat.priceItems(items, nil)
+}
+
+// bundle summarises the Kombi bundle of the contracts in service.
+func (c *Customer) bundle(cat Catalog) *api.BundleSummary {
+	p := c.priced(cat)
+	if p.Bundle == nil {
 		return nil
 	}
 	b := &api.BundleSummary{Name: p.Bundle.Name, MonthlyRappen: p.MonthlyRappen, DiscountRappen: p.DiscountRappen, Components: []string{}}
 	for _, k := range c.Contracts {
-		if k.Status == "active" && slices.Contains([]string{"mobile", "internet", "tv", "landline"}, k.Kind) {
-			if prod, ok := ProductByCode(k.Code); ok && prod.Kind != KindAddOn {
+		if inService(k.Status) && slices.Contains([]string{"mobile", "internet", "tv", "landline"}, k.Kind) {
+			if prod, ok := cat.Product(k.Code); ok && prod.Kind != KindAddOn {
 				b.Components = append(b.Components, k.ID)
 			}
 		}
