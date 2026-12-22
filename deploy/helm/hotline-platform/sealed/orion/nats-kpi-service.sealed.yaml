@@ -1,0 +1,15 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: hotline-nats-kpi-service
+  namespace: hotline
+spec:
+  encryptedData:
+    seed: AgAfLDr5nXDKiwnoda50L2VG9kc7uKMyENO6pjmGjb1wiQT4DdTH/VPN3SQvhQZeLWUvTtZJRgOB+2KveyVZjPTnrfhyh0520DJgDWGM8cXtHZJNk3mnn2t0C4ZRmYzqrPbBpxVealO+6pfXWvdQ3NgNZfGbRrvE63qRkfofRFlWc4BTYAfBdgVnIhb6xPihCBwirzUpOiS/mSG2bkPzQr1U19BVYB4HzQ8qn8fMIHQcH/kbWqE1c8Kg6b046An3p9htSjkW78TZTY7fmfiAxvaqRffJ0xR5cR+Ub5RNTQ8izfzAVlLAgT4+SRdg8sOQ9gpBnU89cTB6K89tvBH2gcsAeJaix9ijtPEiFUb2stRaRdlL9A7UST4tf27FeZ86+VD7jXy1YYMnXJyvwFjBJlBRJxvQRJjoaUOw8ZIZLzfBkZrAua8njMGjmMHpt57dgW3DEsycnNwwiGBxVUVx7/qoA1BGM4/hrR2TkWhhQ57KHbCeyVbYlFAS5cTKzagEnh7XNO+LHwoCyj3UpfSrG2bRTraOC/oTKaT2nBWyB+fQOUpYbQ++3FQVxz2YdvMRCpTf0CiCGjk2YtBD77yxtPXmb52WIv2H2lR3L/CSYJ+n2hGEQA4T8YbIVu8QTJLsacuvuE4gE3Ex6m44KJf7B6hv5nS3xUV7Xa3oLX6KSDD5pdGtPNpXpwNWQi6nnWJVGYilZWvXtTGR3olInbfQUqhuRNRlR5zkwhi+XvtMWe2J0P2fECSlL7gRIxxeNo2zOtJ6tw+VPJoc/ANj
+  template:
+    metadata:
+      annotations:
+        hotline/nats-user: UACUDRURKRS27ECICIWESA5DDHA3TEBIULZD4KATZSWBQA4MBJGIUA4N
+      name: hotline-nats-kpi-service
+      namespace: hotline

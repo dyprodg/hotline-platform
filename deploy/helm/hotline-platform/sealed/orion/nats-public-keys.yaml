@@ -1,0 +1,6 @@
+# Written by scripts/seal-secrets.sh. Public NATS user keys, not secrets.
+# The current key comes first; a second one is the previous key, valid until
+# the rotation is finished.
+simulator: [UBYPBVPMDORY7KEND72MO443X5QPPF2UM7E7RI5HFXE5X6HGNWIF3MOO]
+event-gateway: [UDMYTFYVAZNE3NS6RS54T6X2OMFMHX5LQBGZB5DX4TXRD5INLWA26ZGA]
+kpi-service: [UACUDRURKRS27ECICIWESA5DDHA3TEBIULZD4KATZSWBQA4MBJGIUA4N]

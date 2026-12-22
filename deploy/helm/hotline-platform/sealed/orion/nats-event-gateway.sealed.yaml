@@ -1,0 +1,15 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: hotline-nats-event-gateway
+  namespace: hotline
+spec:
+  encryptedData:
+    seed: AgA9qSuS1Zo9DgYWggTs960Iae2aT6mcQ3+Si/gUwNDW5gMD+nuo9N3gri1BZ4fezD36D3xM5KeoKXitVQ1tlI8lVaWsEbqJsVIrhpIO0oeHXqQP0wx8LNHnX+jPCQkOBVPTYAEh1dFMNkhWCtrj97XeG/R2kpiwKd/faGgWl+RKkxPer5sWnBAy9a7956BobvK96MgX7v0SVxCXjyurxY3pS41Sr4Kg4fu6+x7RAi2ag7WaF0wmNQqM728BT/Aok94x/SEzKiit7pI0ZRT3X/g4yl+BJeyS5sDrr2rO2Y1qmg8jW74BwL0Pe7ZNF6AA1L2jw8G6J79fVWvETaVjgedReHcOowZjK5JJNCH16zmKP7nAk54i21Jo1XNQ1cddbvKNSdsO/gk49jpu6EG3CaQbxKxm4IVfqvAc7pWrNGygiZuSn8+FTB/2sF/5mW2UDajwsGc2iw2OrV7+BPnpNAeNmPWRCYJtkLjauCyvtp3T2QTqKMy8hhEtAfXWwHmteaIdpGTk1BGnMgUZzhLSeRVy/ARkanxklfy8stbDMWIslWPiHTkZjwRBx3/2SyQblGq7Idd5O/3suPPHZ8+hTxttI7rtqXwKHIsrTB/WEDfW1MrRlQtjkZ87nq9eIkWhKH3GtOU7GkseTwmP/CMX6cnx6Oq+T0FtrAaj3FCyUF3zBQNiVBavW+JR59Rn5w08hofvRWOnIU50sxxpVUavZNK4OVjVssZrmbCDztWUY1fFOzvL2erq6M0SLtLStUPJOzd3eDiEdNO/39Bq
+  template:
+    metadata:
+      annotations:
+        hotline/nats-user: UDMYTFYVAZNE3NS6RS54T6X2OMFMHX5LQBGZB5DX4TXRD5INLWA26ZGA
+      name: hotline-nats-event-gateway
+      namespace: hotline
