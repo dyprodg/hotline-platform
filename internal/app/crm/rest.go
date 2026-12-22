@@ -58,6 +58,7 @@ func (s *Service) APIHandler() http.Handler {
 	mux.HandleFunc("POST /v1/calllab/runs", s.callLab)
 	mux.HandleFunc("POST /v1/demo/reset", s.reset)
 	s.routesV3(mux)
+	s.routesWFM(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, api.ErrNotFound, "no such route")
 	})
@@ -98,7 +99,7 @@ func (s *Service) guardWrites(next http.Handler) http.Handler {
 			writeError(w, http.StatusTooManyRequests, api.ErrRateLimited, "too many writes; try again in a second")
 			return
 		}
-		if r.URL.Path != "/v1/calllab/runs" && !s.cfg.PublicWrites && user(r) == anonymous {
+		if r.URL.Path != "/v1/calllab/runs" && r.URL.Path != "/v1/wfm/simulate-routing" && !s.cfg.PublicWrites && user(r) == anonymous {
 			writeError(w, http.StatusForbidden, api.ErrReadOnly, "sign in to change the shared demo data; Call Lab works without")
 			return
 		}
@@ -433,6 +434,7 @@ func (s *Service) reset(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	s.wfm.Reset()
 	s.log.Info("demo reset", "seq", en.Seq)
 	writeJSON(w, http.StatusOK, en)
 }
