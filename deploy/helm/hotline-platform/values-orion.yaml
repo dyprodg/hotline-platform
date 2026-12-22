@@ -20,6 +20,10 @@ wallboardApi:
     sealedDir: sealed/orion
     # Caddy, then Traefik.
     proxyHops: 2
+  voice:
+    # Sealed into sealed/orion/elevenlabs.sealed.yaml.
+    enabled: true
+    sealedDir: sealed/orion
 crmService:
   enabled: true
   # Stays off while wallboardApi.auth is off: otherwise anyone could write.

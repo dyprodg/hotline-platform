@@ -52,6 +52,15 @@ spec:
             - {name: AUTH_PROXY_HOPS, value: {{ .proxyHops | quote }}}
             {{- end }}
             {{- end }}
+            {{- with .Values.wallboardApi.voice }}
+            {{- if .enabled }}
+            - {name: ELEVENLABS_API_KEY_FILE, value: /etc/hotline/elevenlabs/api-key}
+            - {name: ELEVENLABS_WEBHOOK_SECRET_FILE, value: /etc/hotline/elevenlabs/webhook-secret}
+            - {name: ELEVENLABS_AGENT_L1_ID, value: {{ .agentL1Id | quote }}}
+            - {name: ELEVENLABS_AGENT_L2_ID, value: {{ .agentL2Id | quote }}}
+            - {name: ELEVENLABS_AGENT_CALLER_ID, value: {{ .agentCallerId | quote }}}
+            {{- end }}
+            {{- end }}
           ports:
             - {name: http, containerPort: 8080}
             - {name: ops, containerPort: 8081}
@@ -59,17 +68,30 @@ spec:
           resources:
             {{- toYaml .Values.wallboardApi.resources | nindent 12 }}
           {{- include "hp.probes" . | nindent 10 }}
-          {{- if .Values.wallboardApi.auth.enabled }}
+          {{- if or .Values.wallboardApi.auth.enabled .Values.wallboardApi.voice.enabled }}
           volumeMounts:
+            {{- if .Values.wallboardApi.auth.enabled }}
             - {name: auth, mountPath: /etc/hotline/auth, readOnly: true}
+            {{- end }}
+            {{- if .Values.wallboardApi.voice.enabled }}
+            - {name: elevenlabs, mountPath: /etc/hotline/elevenlabs, readOnly: true}
+            {{- end }}
           {{- end }}
-      {{- if .Values.wallboardApi.auth.enabled }}
+      {{- if or .Values.wallboardApi.auth.enabled .Values.wallboardApi.voice.enabled }}
       volumes:
+        {{- if .Values.wallboardApi.auth.enabled }}
         # The whole Secret, so previous-session-key may come and go.
         - name: auth
           secret:
             secretName: {{ .Values.wallboardApi.auth.secretName }}
             defaultMode: 0440
+        {{- end }}
+        {{- if .Values.wallboardApi.voice.enabled }}
+        - name: elevenlabs
+          secret:
+            secretName: {{ .Values.wallboardApi.voice.secretName }}
+            defaultMode: 0440
+        {{- end }}
       {{- end }}
 ---
 apiVersion: v1
