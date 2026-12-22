@@ -289,6 +289,13 @@ func syncDir(dir string) {
 // Entries returns up to limit entries with seq > after, and whether more
 // follow.
 func (j *Journal) Entries(after int64, limit int) ([]api.AuditEntry, bool) {
+	const maxAuditPage = 200
+	if limit <= 0 {
+		return nil, false
+	}
+	if limit > maxAuditPage {
+		limit = maxAuditPage
+	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	out := make([]api.AuditEntry, 0, min(limit, len(j.entries)))
