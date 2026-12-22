@@ -47,7 +47,8 @@ crm_rpc "$CRM_MCP_L1" '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | jq -e '
 crm_rpc "$CRM_MCP_L2" '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | jq -e '.result.tools | length == 14' >/dev/null
 crm_rpc "$CRM_MCP_L1" '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"decide_case","arguments":{"case_id":"L2-0001","decision":"approve","reason":"x"}}}' |
   jq -e '.error.code == -32602' >/dev/null
-curl -fsS http://127.0.0.1:18091/metrics | grep -q '^hotline_crm_mcp_auth_failures_total 1$'
+metrics=$(curl -fsS http://127.0.0.1:18091/metrics)
+grep -q '^hotline_crm_mcp_auth_failures_total 1$' <<<"$metrics"
 echo "initialize, 12 and 14 tools, refusals, auth failure counted"
 
 log "CRM write and audit chain"
@@ -78,7 +79,8 @@ else
   echo "no volume (emptyDir): fresh chain $after"
 fi
 curl -fsS http://127.0.0.1:18091/healthz >/dev/null
-curl -fsS http://127.0.0.1:18091/metrics | grep -q '^hotline_crm_audit_chain_valid 1$'
+metrics=$(curl -fsS http://127.0.0.1:18091/metrics)
+grep -q '^hotline_crm_audit_chain_valid 1$' <<<"$metrics"
 curl -fsS "$crm_api/customers?limit=50" | jq -e '.items | length == 20' >/dev/null
 curl -fsS http://127.0.0.1:18080/api/v1/snapshot | jq -e ".events == $expected" >/dev/null
 kill "$CRM_PF_PID" 2>/dev/null || true

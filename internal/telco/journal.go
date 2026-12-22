@@ -298,7 +298,7 @@ func (j *Journal) Entries(after int64, limit int) ([]api.AuditEntry, bool) {
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	out := make([]api.AuditEntry, 0, min(limit, len(j.entries)))
+	var out []api.AuditEntry
 	for _, e := range j.entries {
 		if e.Seq <= after {
 			continue
