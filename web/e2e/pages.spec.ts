@@ -1,31 +1,88 @@
-// Accessibility, layout and headers of both pages, on desktop and phone and
+// Accessibility, layout and headers of every page, on desktop and phone and
 // in both colour schemes.
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "./base.ts";
 
-const PAGES = [
-  { path: "/", heading: "Live wallboard" },
-  { path: "/report", heading: "Report" },
-];
-
-async function open(page: Page, path: string) {
-  await page.goto(path);
-  await expect(page.getByTestId("offered")).toHaveText(/\d/);
+interface PageCase {
+  path: string;
+  heading: string;
+  /** Waits until the page shows its content. */
+  ready: (page: Page) => Promise<void>;
+  /** Opens what only shows after a click, so axe sees it too. */
+  open?: (page: Page) => Promise<void>;
 }
+
+const PAGES: PageCase[] = [
+  {
+    path: "/",
+    heading: "Live wallboard",
+    ready: (page) => expect(page.getByTestId("offered")).toHaveText(/\d/),
+  },
+  {
+    path: "/flow",
+    heading: "Traffic flow",
+    ready: (page) => expect(page.getByTestId("flow-connection")).toHaveText("Live"),
+    open: (page) => page.getByText("Show recent events as table").click(),
+  },
+  {
+    path: "/crm?customer=C-1007",
+    heading: "Customer 360",
+    ready: (page) => expect(page.getByTestId("customer-360")).toBeVisible(),
+    open: async (page) => {
+      await page.getByRole("button", { name: /^Run diagnostics on .*D-3001/ }).click();
+      await expect(page.getByTestId("diagnostics")).toBeVisible();
+    },
+  },
+  {
+    path: "/queues",
+    heading: "Second-level queue",
+    ready: (page) => expect(page.getByTestId("cases").locator("tbody tr").first()).toBeVisible(),
+    open: async (page) => {
+      await page.getByRole("button", { name: /^Review case / }).first().click();
+      await expect(page.getByTestId("counter-check")).toBeVisible();
+      await page.getByRole("button", { name: "Verify audit chain" }).click();
+      await expect(page.getByTestId("audit-verify")).toContainText("Chain valid");
+    },
+  },
+  {
+    path: "/agents",
+    heading: "Agents and permissions",
+    ready: (page) => expect(page.getByTestId("rbac-matrix")).toBeVisible(),
+  },
+  {
+    path: "/call-lab",
+    heading: "Call Lab",
+    ready: (page) => expect(page.getByRole("button", { name: /^Run / })).toBeEnabled(),
+    open: async (page) => {
+      await page.getByRole("button", { name: /^Run / }).click();
+      await expect(page.getByTestId("mcp-inspector")).toBeVisible();
+    },
+  },
+  {
+    path: "/report",
+    heading: "Report",
+    ready: (page) => expect(page.getByTestId("offered")).toHaveText(/\d/),
+    open: async (page) => {
+      for (const summary of await page.getByText("Show as table").all()) await summary.click();
+    },
+  },
+];
 
 test.beforeEach(async ({ request }) => {
   await request.post("/test/reset");
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
-  for (const { path, heading } of PAGES) {
+  for (const { path, heading, ready, open } of PAGES) {
     test(`${path} is accessible and fits the screen (${colorScheme})`, async ({ page }, info) => {
       await page.emulateMedia({ colorScheme });
-      await open(page, path);
+      await page.goto(path);
+      await ready(page);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
-      for (const summary of await page.getByText("Show as table").all()) await summary.click();
+      await expect(page.getByText("HelvetiaTel AG does not exist.")).toBeVisible();
+      if (open) await open(page);
 
       const { violations } = await new AxeBuilder({ page }).analyze();
       expect(violations.map((v) => `${v.impact} ${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
@@ -48,7 +105,8 @@ test("the offline state is accessible", async ({ page }) => {
 });
 
 test("moves between the pages with the keyboard and the back button", async ({ page }) => {
-  await open(page, "/");
+  await page.goto("/");
+  await expect(page.getByTestId("offered")).toHaveText(/\d/);
   await expect(page).toHaveTitle("Live wallboard · Hotline platform");
   await page.keyboard.press("Tab");
   await expect(page.getByText("Skip to content")).toBeFocused();
@@ -60,6 +118,25 @@ test("moves between the pages with the keyboard and the back button", async ({ p
   await expect(page.getByRole("link", { name: "Report" })).toHaveAttribute("aria-current", "page");
   await page.goBack();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Live wallboard");
+});
+
+test("every page loads as its own chunk and keeps the shell small", async ({ page }) => {
+  const scripts: string[] = [];
+  page.on("request", (r) => r.resourceType() === "script" && scripts.push(new URL(r.url()).pathname));
+  await page.goto("/");
+  await expect(page.getByTestId("offered")).toHaveText(/\d/);
+  expect(scripts.some((s) => /\/(flow|crm|queues|agents|calllab|report)-/.test(s))).toBe(false);
+  for (const [label, heading] of [
+    ["Flow", "Traffic flow"],
+    ["CRM", "Customer 360"],
+    ["2nd Level", "Second-level queue"],
+    ["Agents", "Agents and permissions"],
+    ["Call Lab", "Call Lab"],
+  ] as const) {
+    await page.getByRole("link", { name: label, exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
+  }
+  await expect.poll(() => scripts.filter((s) => /\/(flow|crm|queues|agents|calllab)-/.test(s)).length).toBe(5);
 });
 
 test("sends the security headers", async ({ request }) => {

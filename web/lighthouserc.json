@@ -4,7 +4,13 @@
       "startServerCommand": "cd .. && go run ./scripts/webtest -port 4174",
       "startServerReadyPattern": "listening",
       "startServerReadyTimeout": 180000,
-      "url": ["http://127.0.0.1:4174/", "http://127.0.0.1:4174/report"],
+      "url": [
+        "http://127.0.0.1:4174/",
+        "http://127.0.0.1:4174/flow",
+        "http://127.0.0.1:4174/crm?customer=C-1007",
+        "http://127.0.0.1:4174/call-lab",
+        "http://127.0.0.1:4174/report"
+      ],
       "numberOfRuns": 3,
       "settings": {
         "chromeFlags": "--headless=new --no-sandbox"

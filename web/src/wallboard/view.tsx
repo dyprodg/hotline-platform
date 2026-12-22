@@ -1,7 +1,10 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useReducer } from "preact/hooks";
 
 import { formatCount, formatDuration, formatMoment, formatName, formatPercent, formatScore } from "../format.ts";
 import { Section, Stat, TableBox } from "../ui.tsx";
+import { Deflection } from "./deflection.tsx";
+import { MonitoringStrip } from "./monitoring.tsx";
 import { intervalTotals, type Snapshot } from "./snapshot.ts";
 import { type Connection, initialState, reducer, type State } from "./store.ts";
 import { connect } from "./stream.ts";
@@ -9,7 +12,7 @@ import { connect } from "./stream.ts";
 export function Wallboard() {
   const [state, dispatch] = useReducer(reducer, initialState);
   useEffect(() => connect(dispatch), []);
-  return <WallboardView state={state} />;
+  return <WallboardView state={state} monitoring={<MonitoringStrip />} />;
 }
 
 const LABELS: Record<Connection, string> = {
@@ -36,7 +39,7 @@ function explain({ connection, snapshot }: State): string {
   }
 }
 
-export function WallboardView({ state }: { state: State }) {
+export function WallboardView({ state, monitoring }: { state: State; monitoring?: ComponentChildren }) {
   const { connection, snapshot } = state;
   const stale = connection === "reconnecting" || connection === "offline";
   return (
@@ -56,6 +59,7 @@ export function WallboardView({ state }: { state: State }) {
           {explain(state)}
         </p>
       </header>
+      {monitoring}
       <Figures snapshot={snapshot} stale={stale} />
     </>
   );
@@ -102,6 +106,7 @@ function Figures({ snapshot, stale }: { snapshot: Snapshot | null; stale: boolea
           <Stat label="Contacts offered" value={formatCount(today?.offered)} id="offered" />
         </dl>
       </Section>
+      <Deflection snapshot={snapshot} />
       <Section id="queues" title="Queues">
         <TableBox label="Queue table">
           <table data-testid="queues">

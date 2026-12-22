@@ -69,3 +69,9 @@ export function formatName(id: string): string {
   const name = id.replace(/^q-/, "").replaceAll("-", " ");
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
+
+const chf = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Rappen as "CHF 120.00"; negative amounts keep their sign. */
+export const formatCHF = (rappen: Figure) =>
+  missing(rappen) ? NONE : `CHF ${chf.format(rappen / 100).replaceAll("'", "’")}`;

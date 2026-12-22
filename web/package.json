@@ -11,7 +11,7 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build": "npm run assets && npm run typecheck && vite build && node scripts/compress.ts",
+    "build": "npm run assets && npm run typecheck && vite build && node scripts/compress.ts && node scripts/budget.ts",
     "e2e": "playwright test",
     "lighthouse": "node scripts/lighthouse.ts"
   },
