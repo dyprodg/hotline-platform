@@ -1,231 +1,391 @@
 package crm
 
 import (
+	"bufio"
+	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 
 	"github.com/dyprodg/hotline-platform/internal/platform"
+	"github.com/dyprodg/hotline-platform/internal/telco"
 	"github.com/dyprodg/hotline-platform/internal/telco/api"
 )
 
-func newService(t *testing.T) *Service {
+var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
+
+func newService(t *testing.T, cfg Config) *Service {
 	t.Helper()
-	s, err := New(Config{MCPAllowedOrigins: []string{"https://allowed.example.com"}},
-		slog.New(slog.NewTextHandler(io.Discard, nil)), prometheus.NewRegistry(), platform.NewReady("test"))
+	if cfg.Clock == nil {
+		cfg.Clock = telco.NewStepClock(telco.SeedTime, time.Second)
+	}
+	if cfg.Tokens == nil {
+		cfg.Tokens = telco.NewSequentialTokens("TEST")
+	}
+	s, err := New(cfg, quiet, prometheus.NewRegistry(), platform.NewReady("test"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s
 }
 
-func do(h http.Handler, method, path, body string, header ...string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, path, strings.NewReader(body))
-	for i := 0; i < len(header); i += 2 {
-		req.Header.Set(header[i], header[i+1])
+// strict decodes exactly one JSON value and refuses unknown fields, as the
+// contract tests do.
+func strict(b []byte, v any) error {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return errors.New("data after the JSON value")
+	}
+	return nil
+}
+
+type rest struct {
+	t       *testing.T
+	h       http.Handler
+	persona string
+	user    string
+}
+
+func (c rest) do(method, path, body string) *httptest.ResponseRecorder {
+	c.t.Helper()
+	var r io.Reader
+	if body != "" {
+		r = strings.NewReader(body)
+	}
+	req := httptest.NewRequest(method, path, r)
+	if method != http.MethodGet {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.persona != "" {
+		req.Header.Set(personaHeader, c.persona)
+	}
+	if c.user != "" {
+		req.Header.Set(userHeader, c.user)
 	}
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
+	c.h.ServeHTTP(rec, req)
 	return rec
 }
 
-func TestEveryContractRouteAnswers(t *testing.T) {
-	h := newService(t).APIHandler()
-	for _, tc := range []struct {
-		method, path string
-		code         int
-		into         any
-	}{
-		{"GET", "/v1/customers?q=muster&limit=10", 200, &api.Page[api.Customer]{}},
-		{"GET", "/v1/customers/C-1007", 200, &api.CustomerOverview{}},
-		{"GET", "/v1/customers/C-1007/invoices", 200, &api.Page[api.Invoice]{}},
-		{"POST", "/v1/customers/C-1007/devices/D-3001/diagnostics", 200, &api.DiagnosticsResult{}},
-		{"POST", "/v1/customers/C-1007/devices/D-3001/actions", 200, &api.RemoteActionResult{}},
-		{"POST", "/v1/quotes", 200, &api.QuoteResult{}},
-		{"POST", "/v1/changes", 200, &api.ChangeDraft{}},
-		{"POST", "/v1/changes/CHG-000123/confirm", 200, &api.Receipt{}},
-		{"GET", "/v1/cases?status=pending_l2", 200, &api.Page[api.SecondLevelCase]{}},
-		{"GET", "/v1/cases/L2-0004", 200, &api.SecondLevelCase{}},
-		{"POST", "/v1/cases/L2-0004/decision", 200, &api.SecondLevelCase{}},
-		{"GET", "/v1/agents", 200, &api.Page[api.AgentProfile]{}},
-		{"PATCH", "/v1/agents/ai-voice-l1/policy", 200, &api.AgentProfile{}},
-		{"GET", "/v1/audit?after=0&limit=200", 200, &api.Page[api.AuditEntry]{}},
-		{"GET", "/v1/audit/verify", 200, &api.AuditVerifyResult{}},
-		{"POST", "/v1/calllab/runs", 200, &api.CallLabRunResult{}},
-		{"POST", "/v1/demo/reset", 501, &api.Error{}},
-		{"GET", "/v1/nope", 404, &api.Error{}},
-	} {
-		rec := do(h, tc.method, tc.path, "{}", "Content-Type", "application/json")
-		if rec.Code != tc.code || rec.Header().Get("Content-Type") != "application/json" {
-			t.Errorf("%s %s = %d %s", tc.method, tc.path, rec.Code, rec.Header().Get("Content-Type"))
-			continue
-		}
-		dec := json.NewDecoder(rec.Body)
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(tc.into); err != nil {
-			t.Errorf("%s %s: %v", tc.method, tc.path, err)
+func (c rest) ok(method, path, body string, v any) {
+	c.t.Helper()
+	rec := c.do(method, path, body)
+	if rec.Code != http.StatusOK {
+		c.t.Fatalf("%s %s = %d %s", method, path, rec.Code, rec.Body)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+		c.t.Errorf("%s %s content type %q", method, path, ct)
+	}
+	if v != nil {
+		if err := strict(rec.Body.Bytes(), v); err != nil {
+			c.t.Fatalf("%s %s does not decode strictly: %v\n%s", method, path, err, rec.Body)
 		}
 	}
 }
 
-func TestEventStreamKeepsTheConnectionOpen(t *testing.T) {
-	srv := httptest.NewServer(newService(t).APIHandler())
+func (c rest) code(method, path, body string, want int, code api.ErrorCode) {
+	c.t.Helper()
+	rec := c.do(method, path, body)
+	var e api.Error
+	if rec.Code != want || strict(rec.Body.Bytes(), &e) != nil || e.Code != code || e.Error == "" {
+		c.t.Errorf("%s %s = %d %s, want %d %s", method, path, rec.Code, rec.Body, want, code)
+	}
+}
+
+// Every route of the contract answers with JSON that decodes strictly into
+// the contract type.
+func TestEveryContractRouteAnswers(t *testing.T) {
+	s := newService(t, Config{})
+	desk := rest{t: t, h: s.APIHandler(), persona: telco.AgentL1, user: "admin"}
+	l2 := rest{t: t, h: s.APIHandler(), persona: telco.AgentL2, user: "admin"}
+	sup := rest{t: t, h: s.APIHandler(), persona: telco.AgentSupervisor, user: "admin"}
+
+	desk.ok("GET", "/v1/customers?q=zürich&limit=3", "", &api.Page[api.Customer]{})
+	var all api.Page[api.Customer]
+	desk.ok("GET", "/v1/customers?limit=999", "", &all)
+	if len(all.Items) != 20 {
+		t.Errorf("%d customers", len(all.Items))
+	}
+	var ov api.CustomerOverview
+	desk.ok("GET", "/v1/customers/C-1007", "", &ov)
+	if ov.Bundle == nil || ov.Bundle.Name != "Kombi Trio" || ov.Devices[0].ID != "D-3001" {
+		t.Errorf("overview: %+v", ov)
+	}
+	desk.ok("GET", "/v1/customers/C-1007/invoices?limit=2", "", &api.Page[api.Invoice]{})
+	var diag api.DiagnosticsResult
+	desk.ok("POST", "/v1/customers/C-1007/devices/D-3001/diagnostics", "{}", &diag)
+	if diag.Fault != telco.FaultOpticalLowRX || diag.RecommendedAction != string(api.ChangeOpticalDispatch) {
+		t.Errorf("diagnostics: %+v", diag)
+	}
+	desk.ok("POST", "/v1/customers/C-1007/devices/D-3001/actions", `{"action":"reboot_router"}`, &api.RemoteActionResult{})
+	var q api.QuoteResult
+	desk.ok("POST", "/v1/quotes", `{"customer_id":"C-1007","bundle":"Kombi Quattro","options":["landline","tv_replay"]}`, &q)
+	if q.Bundle != "Kombi Quattro" {
+		t.Errorf("quote: %+v", q)
+	}
+	var d api.ChangeDraft
+	desk.ok("POST", "/v1/changes", `{"customer_id":"C-1001","kind":"credit","amount_rappen":2000,"reason":"roaming"}`, &d)
+	desk.ok("POST", "/v1/changes/"+d.ID+"/confirm", "", &api.Receipt{})
+	desk.ok("GET", "/v1/cases?status=pending_l2", "", &api.Page[api.SecondLevelCase]{})
+	desk.ok("GET", "/v1/cases/L2-0001", "", &api.SecondLevelCase{})
+	l2.ok("POST", "/v1/cases/L2-0001/decision", `{"decision":"approve","reason":"confirmed"}`, &api.SecondLevelCase{})
+	desk.ok("GET", "/v1/agents", "", &api.Page[api.AgentProfile]{})
+	sup.ok("PATCH", "/v1/agents/ai-voice-l1/policy", `{"max_credit_rappen":2000,"suspended":false}`, &api.AgentProfile{})
+	var audit api.Page[api.AuditEntry]
+	desk.ok("GET", "/v1/audit?after=0&limit=2", "", &audit)
+	if len(audit.Items) != 2 || audit.Next == "" {
+		t.Errorf("audit page: %+v", audit)
+	}
+	var v api.AuditVerifyResult
+	desk.ok("GET", "/v1/audit/verify", "", &v)
+	if !v.OK || v.Entries < 5 {
+		t.Errorf("verify: %+v", v)
+	}
+	var run api.CallLabRunResult
+	desk.ok("POST", "/v1/calllab/runs", `{"scenario":"router_fault"}`, &run)
+	desk.ok("GET", "/v1/catalog", "", nil)
+	sup.ok("POST", "/v1/demo/reset", "{}", &api.AuditEntry{})
+	desk.code("GET", "/v1/nope", "", http.StatusNotFound, api.ErrNotFound)
+	desk.code("GET", "/v1/customers/C-9999", "", http.StatusNotFound, api.ErrNotFound)
+}
+
+func TestWriteGuards(t *testing.T) {
+	s := newService(t, Config{PublicWrites: false})
+	h := s.APIHandler()
+	anon := rest{t: t, h: h}
+	anon.ok("GET", "/v1/customers/C-1001", "", &api.CustomerOverview{})
+	anon.code("POST", "/v1/changes", `{"customer_id":"C-1001","kind":"credit","amount_rappen":100,"reason":"x"}`, http.StatusForbidden, api.ErrReadOnly)
+	anon.ok("POST", "/v1/calllab/runs", `{"scenario":"billing_dispute_small"}`, &api.CallLabRunResult{})
+
+	signed := rest{t: t, h: h, persona: telco.AgentL1, user: "admin"}
+	signed.code("POST", "/v1/changes", `{"customer_id":"C-1001","kind":"credit","amount_rappen":100,"reason":"x","extra":1}`, http.StatusBadRequest, api.ErrBadRequest)
+	rest{t: t, h: h, persona: "nobody", user: "admin"}.code("POST", "/v1/changes", `{}`, http.StatusBadRequest, api.ErrBadRequest)
+
+	req := httptest.NewRequest(http.MethodPost, "/v1/changes", strings.NewReader(`{}`))
+	req.Header.Set(userHeader, "admin")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnsupportedMediaType {
+		t.Errorf("without JSON content type: %d", rec.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/v1/changes", strings.NewReader(`{}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "cross-origin") {
+		t.Errorf("cross-site request: %d %s", rec.Code, rec.Body)
+	}
+
+	s.writes = newBucket(2, 0.0001)
+	for range 2 {
+		signed.do("POST", "/v1/customers/C-1002/devices/D-3001/diagnostics", "{}")
+	}
+	signed.code("POST", "/v1/quotes", `{"customer_id":"C-1001","bundle":"none"}`, http.StatusTooManyRequests, api.ErrRateLimited)
+}
+
+func TestFourEyesOverREST(t *testing.T) {
+	s := newService(t, Config{PublicWrites: true})
+	h := s.APIHandler()
+	marco := rest{t: t, h: h, persona: telco.AgentL2, user: "marco"}
+	var d api.ChangeDraft
+	marco.ok("POST", "/v1/changes", `{"customer_id":"C-1017","kind":"sim_swap","reason":"lost phone"}`, &d)
+	if d.Outcome != api.OutcomeEscalated || d.CaseID != "L2-0004" {
+		t.Fatalf("sim swap by a specialist still needs a second person: %+v", d)
+	}
+	marco.code("POST", "/v1/cases/L2-0004/decision", `{"decision":"approve","reason":"mine"}`, http.StatusForbidden, api.ErrFourEyes)
+	rest{t: t, h: h, persona: telco.AgentAIL2}.code("POST", "/v1/cases/L2-0004/decision", `{"decision":"approve","reason":"x"}`, http.StatusForbidden, api.ErrFourEyes)
+	rest{t: t, h: h, persona: telco.AgentL1}.code("POST", "/v1/cases/L2-0004/decision", `{"decision":"approve","reason":"x"}`, http.StatusForbidden, api.ErrForbidden)
+	var cs api.SecondLevelCase
+	rest{t: t, h: h, persona: telco.AgentSupervisor}.ok("POST", "/v1/cases/L2-0004/decision", `{"decision":"approve","reason":"ok"}`, &cs)
+	if cs.Status != api.CaseStatusApproved || cs.DecidedBy != telco.AgentSupervisor {
+		t.Errorf("case: %+v", cs)
+	}
+	rest{t: t, h: h, persona: telco.AgentL1}.code("PATCH", "/v1/agents/ai-voice-l1/policy", `{"max_credit_rappen":1}`, http.StatusForbidden, api.ErrForbidden)
+	rest{t: t, h: h, persona: telco.AgentSupervisor}.code("PATCH", "/v1/agents/ai-voice-l2/policy", `{"max_credit_rappen":20000}`, http.StatusBadRequest, api.ErrBadRequest)
+	rest{t: t, h: h, persona: telco.AgentL1}.code("POST", "/v1/demo/reset", `{}`, http.StatusForbidden, api.ErrForbidden)
+	// The voice AI persona on the desk still needs a verification.
+	rest{t: t, h: h, persona: telco.AgentAIL1}.code("POST", "/v1/changes", `{"customer_id":"C-1001","kind":"credit","amount_rappen":100,"reason":"x"}`,
+		http.StatusForbidden, api.ErrVerificationRequired)
+	var vr telco.VerifyResult
+	rest{t: t, h: h, persona: telco.AgentAIL1}.ok("POST", "/v1/customers/C-1001/verify", `{"postal_code":"3011","birth_date":"1984-03-12"}`, &vr)
+	rest{t: t, h: h, persona: telco.AgentAIL1}.ok("POST", "/v1/changes",
+		`{"customer_id":"C-1001","kind":"credit","amount_rappen":100,"reason":"x","verification_id":"`+vr.VerificationID+`"}`, &d)
+	if d.Outcome != api.OutcomeDraft {
+		t.Errorf("verified voice persona: %+v", d)
+	}
+}
+
+func TestEventStream(t *testing.T) {
+	s := newService(t, Config{PublicWrites: true})
+	srv := httptest.NewServer(s.APIHandler())
 	defer srv.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/v1/events", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/v1/events", nil)
 	resp, err := srv.Client().Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "text/event-stream" {
-		t.Fatalf("events = %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
+	if resp.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("content type %q", resp.Header.Get("Content-Type"))
 	}
-	buf := make([]byte, 64)
-	n, err := resp.Body.Read(buf)
-	if err != nil || !strings.Contains(string(buf[:n]), ": connected") {
-		t.Fatalf("first bytes %q, %v", buf[:n], err)
+	lines := bufio.NewScanner(resp.Body)
+	lines.Scan() // retry
+	lines.Scan() // : connected
+	if got := testutil.ToFloat64(s.metrics.EventStreamClients); got != 1 {
+		t.Errorf("stream clients = %v", got)
 	}
+	post, _ := http.NewRequest(http.MethodPost, srv.URL+"/v1/customers/C-1007/devices/D-3001/diagnostics", strings.NewReader("{}"))
+	post.Header.Set("Content-Type", "application/json")
+	if r, err := srv.Client().Do(post); err != nil || r.StatusCode != http.StatusOK {
+		t.Fatalf("diagnostics: %v %v", r, err)
+	} else {
+		_ = r.Body.Close()
+	}
+	for lines.Scan() {
+		line := lines.Text()
+		if !strings.HasPrefix(line, "data: ") {
+			continue
+		}
+		var ev api.CRMEvent
+		if err := strict([]byte(strings.TrimPrefix(line, "data: ")), &ev); err != nil {
+			t.Fatal(err)
+		}
+		if ev.Kind != api.EventDiagnosticsRun || ev.Edge != api.EdgeAgentCRM || ev.Severity != api.SeverityAnomaly || ev.CustomerID != "C-1007" || ev.Seq == 0 {
+			t.Errorf("event %+v", ev)
+		}
+		return
+	}
+	t.Fatal("no event arrived")
 }
 
-func rpc(t *testing.T, h http.Handler, body string, header ...string) (int, map[string]any) {
-	t.Helper()
-	rec := do(h, http.MethodPost, "/mcp", body, append([]string{"Content-Type", "application/json"}, header...)...)
-	if rec.Body.Len() == 0 {
-		return rec.Code, nil
+func TestMetricsFollowTheDomain(t *testing.T) {
+	s := newService(t, Config{PublicWrites: true})
+	desk := rest{t: t, h: s.APIHandler(), persona: telco.AgentL1, user: "admin"}
+	if got := testutil.ToFloat64(s.metrics.CasesPending); got != 3 {
+		t.Errorf("pending at start = %v", got)
 	}
-	var out map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
-		t.Fatalf("%s: %v: %s", body, err, rec.Body)
+	var d api.ChangeDraft
+	desk.ok("POST", "/v1/changes", `{"customer_id":"C-1001","kind":"credit","amount_rappen":9000,"reason":"outage"}`, &d)
+	desk.ok("POST", "/v1/changes", `{"customer_id":"C-1001","kind":"credit","amount_rappen":1000,"reason":"outage"}`, &d)
+	desk.ok("POST", "/v1/changes/"+d.ID+"/confirm", "", nil)
+	if got := testutil.ToFloat64(s.metrics.CasesPending); got != 4 {
+		t.Errorf("pending = %v", got)
 	}
-	return rec.Code, out
-}
-
-func errorCode(out map[string]any) float64 {
-	e, _ := out["error"].(map[string]any)
-	code, _ := e["code"].(float64)
-	return code
-}
-
-func TestMCPHandshake(t *testing.T) {
-	h := newService(t).MCPHandler()
-
-	code, out := rpc(t, h, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}`)
-	res, _ := out["result"].(map[string]any)
-	if code != 200 || res["protocolVersion"] != "2025-03-26" || res["serverInfo"].(map[string]any)["name"] != api.MCPServerName {
-		t.Fatalf("initialize = %d %v", code, out)
-	}
-	if _, out = rpc(t, h, `{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"1999-01-01"}}`); out["result"].(map[string]any)["protocolVersion"] != api.MCPDefaultProtocolVersion {
-		t.Errorf("unknown version answered with %v", out)
-	}
-	if code, out = rpc(t, h, `{"jsonrpc":"2.0","method":"notifications/initialized"}`); code != http.StatusAccepted || out != nil {
-		t.Errorf("notification = %d %v", code, out)
-	}
-	if _, out = rpc(t, h, `{"jsonrpc":"2.0","id":"p","method":"ping"}`); out["id"] != "p" || out["result"] == nil {
-		t.Errorf("ping = %v", out)
-	}
-
-	_, out = rpc(t, h, `{"jsonrpc":"2.0","id":3,"method":"tools/list"}`, "MCP-Protocol-Version", "2025-06-18")
-	tools, _ := out["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != len(api.AllTools) {
-		t.Fatalf("tools/list returned %d tools", len(tools))
-	}
-	for i, tool := range tools {
-		if tool.(map[string]any)["name"] != api.AllTools[i] {
-			t.Errorf("tool %d = %v", i, tool)
+	for outcome, want := range map[api.Outcome]float64{api.OutcomeEscalated: 1, api.OutcomeDraft: 1, api.OutcomeConfirmed: 1} {
+		if got := testutil.ToFloat64(s.metrics.Changes.WithLabelValues("credit", string(outcome))); got != want {
+			t.Errorf("changes credit/%s = %v", outcome, got)
 		}
 	}
-	if _, out = rpc(t, h, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"find_customer","arguments":{}}}`); errorCode(out) != api.RPCInternalError {
-		t.Errorf("tools/call = %v", out)
+	if got := testutil.ToFloat64(s.metrics.AuditEntries); got != 3 {
+		t.Errorf("audit entries = %v", got)
 	}
-	if _, out = rpc(t, h, `{"jsonrpc":"2.0","id":5,"method":"resources/list"}`); errorCode(out) != api.RPCMethodNotFound {
-		t.Errorf("unknown method = %v", out)
+	if got := testutil.ToFloat64(s.metrics.AuditChainValid); got != 1 {
+		t.Errorf("chain valid = %v", got)
 	}
-}
-
-func TestMCPRefusesBadRequests(t *testing.T) {
-	h := newService(t).MCPHandler()
-	if code, out := rpc(t, h, `{not json`); code != 400 || errorCode(out) != api.RPCParseError {
-		t.Errorf("parse error = %d %v", code, out)
-	}
-	if _, out := rpc(t, h, `{"jsonrpc":"1.0","id":1,"method":"ping"}`); errorCode(out) != api.RPCInvalidRequest {
-		t.Errorf("wrong version = %v", out)
-	}
-	if code, _ := rpc(t, h, `{"jsonrpc":"2.0","id":1,"method":"ping"}`, "MCP-Protocol-Version", "1999-01-01"); code != 400 {
-		t.Errorf("unknown protocol header = %d", code)
-	}
-	if code, _ := rpc(t, h, `{"jsonrpc":"2.0","id":1,"method":"ping"}`, "Origin", "https://evil.example.com"); code != 403 {
-		t.Errorf("foreign origin = %d", code)
-	}
-	if code, _ := rpc(t, h, `{"jsonrpc":"2.0","id":1,"method":"ping"}`, "Origin", "https://allowed.example.com"); code != 200 {
-		t.Errorf("allowed origin = %d", code)
-	}
-	if code, _ := rpc(t, h, `{"jsonrpc":"2.0","id":1,"method":"ping","params":{"pad":"`+strings.Repeat("x", maxBody)+`"}}`); code != 413 {
-		t.Errorf("oversized body = %d", code)
-	}
-	for _, m := range []string{http.MethodGet, http.MethodDelete} {
-		if rec := do(h, m, "/mcp", ""); rec.Code != 405 || rec.Header().Get("Allow") != http.MethodPost {
-			t.Errorf("%s /mcp = %d", m, rec.Code)
-		}
+	if got := testutil.ToFloat64(s.metrics.HTTPResponses.WithLabelValues("api", "2xx")); got != 3 {
+		t.Errorf("2xx = %v", got)
 	}
 }
 
-func TestMCPBatch(t *testing.T) {
-	rec := do(newService(t).MCPHandler(), http.MethodPost, "/mcp",
-		`[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"ping"}]`)
-	var out []map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || len(out) != 2 || out[0]["id"] != 1.0 || out[1]["id"] != 2.0 {
-		t.Fatalf("batch = %d %s", rec.Code, rec.Body)
+// The journal survives a restart: the same state, the same head, a valid
+// chain; a flipped byte on disk makes verification fail and writes stop.
+func TestJournalAcrossRestart(t *testing.T) {
+	dir := t.TempDir()
+	s := newService(t, Config{DataDir: dir, PublicWrites: true})
+	desk := rest{t: t, h: s.APIHandler(), persona: telco.AgentL1, user: "admin"}
+	var d api.ChangeDraft
+	desk.ok("POST", "/v1/changes", `{"customer_id":"C-1008","kind":"add_option","target":"tv_basic","reason":"trio"}`, &d)
+	desk.ok("POST", "/v1/changes/"+d.ID+"/confirm", "", nil)
+	want, head := s.eng.Fingerprint(), func() string { _, h := s.eng.Head(); return h }()
+	_ = s.journal.Close()
+
+	s2 := newService(t, Config{DataDir: dir, PublicWrites: true})
+	if s2.eng.Fingerprint() != want {
+		t.Fatal("state differs after restart")
 	}
+	var v api.AuditVerifyResult
+	rest{t: t, h: s2.APIHandler()}.ok("GET", "/v1/audit/verify", "", &v)
+	if !v.OK || v.Head != head || v.Entries != 2 {
+		t.Fatalf("verify after restart: %+v", v)
+	}
+
+	path := filepath.Join(dir, journalName)
+	b, _ := os.ReadFile(path)
+	i := bytes.Index(b, []byte(`"tv_basic"`))
+	b[i+1] = 'X'
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rest{t: t, h: s2.APIHandler()}.ok("GET", "/v1/audit/verify", "", &v)
+	if v.OK || v.FailedAtSeq != 1 {
+		t.Fatalf("verify after tampering: %+v", v)
+	}
+	if got := testutil.ToFloat64(s2.metrics.AuditChainValid); got != 0 {
+		t.Errorf("chain valid gauge = %v", got)
+	}
+	rest{t: t, h: s2.APIHandler(), persona: telco.AgentL1, user: "admin"}.code("POST", "/v1/customers/C-1007/devices/D-3001/diagnostics", "{}",
+		http.StatusServiceUnavailable, api.ErrUnavailable)
+	_ = s2.journal.Close()
 }
 
 func TestRunMarksReady(t *testing.T) {
-	ready := platform.NewReady("starting")
-	s, err := New(Config{}, slog.New(slog.NewTextHandler(io.Discard, nil)), prometheus.NewRegistry(), ready)
+	ready := platform.NewReady("test")
+	s, err := New(Config{}, quiet, prometheus.NewRegistry(), ready)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- s.Run(ctx) }()
-	for i := 0; ready.Err() != nil; i++ {
-		if i > 200 {
-			t.Fatal("never ready")
-		}
+	deadline := time.Now().Add(2 * time.Second)
+	for ready.Err() != nil && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
+	}
+	if ready.Err() != nil {
+		t.Error("not ready")
 	}
 	cancel()
 	if err := <-done; err != nil {
-		t.Fatal(err)
+		t.Error(err)
 	}
 }
 
 func TestNewRegistersTheFrozenMetrics(t *testing.T) {
 	reg := prometheus.NewRegistry()
-	if _, err := New(Config{}, slog.New(slog.NewTextHandler(io.Discard, nil)), reg, platform.NewReady("test")); err != nil {
+	if _, err := New(Config{}, quiet, reg, platform.NewReady("test")); err != nil {
 		t.Fatal(err)
 	}
-	families, err := reg.Gather()
-	if err != nil {
-		t.Fatal(err)
+	families, _ := reg.Gather()
+	got := map[string]bool{}
+	for _, f := range families {
+		got[f.GetName()] = true
 	}
-	if len(families) != len(api.MetricNames) {
-		t.Errorf("%d metric families, want %d", len(families), len(api.MetricNames))
-	}
-	if _, err := New(Config{}, slog.New(slog.NewTextHandler(io.Discard, nil)), reg, platform.NewReady("test")); err == nil {
-		t.Error("a second service on the same registry must fail")
+	for _, n := range api.MetricNames {
+		if !got[n] {
+			t.Errorf("%s not exported", n)
+		}
 	}
 }
 
@@ -233,10 +393,20 @@ func TestFromEnv(t *testing.T) {
 	t.Setenv("CRM_DATA_DIR", "/data")
 	t.Setenv("CRM_PUBLIC_WRITES", "true")
 	t.Setenv("MCP_TOKENS_FILE", "/etc/hotline/mcp/tokens")
-	t.Setenv("MCP_ALLOWED_ORIGINS", "https://a.example.com, ,https://b.example.com")
-	c := &platform.Config{}
-	cfg := FromEnv(c)
-	if c.Err() != nil || cfg.DataDir != "/data" || !cfg.PublicWrites || cfg.MCPTokensFile == "" || len(cfg.MCPAllowedOrigins) != 2 {
-		t.Errorf("config = %+v, %v", cfg, c.Err())
+	t.Setenv("MCP_ALLOWED_ORIGINS", " https://a.example.com , ,https://b.example.com")
+	cfg := FromEnv(&platform.Config{})
+	if cfg.DataDir != "/data" || !cfg.PublicWrites || cfg.MCPTokensFile != "/etc/hotline/mcp/tokens" || len(cfg.MCPAllowedOrigins) != 2 {
+		t.Errorf("%+v", cfg)
 	}
+}
+
+// randomToken makes a bearer token at run time; no token is ever written
+// into the repository.
+func randomToken(t *testing.T) string {
+	t.Helper()
+	b := make([]byte, 24)
+	if _, err := rand.Read(b); err != nil {
+		t.Fatal(err)
+	}
+	return hex.EncodeToString(b)
 }

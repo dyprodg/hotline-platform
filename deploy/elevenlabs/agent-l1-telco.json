@@ -1,0 +1,36 @@
+{
+  "name": "HelvetiaTel level 1 (voice)",
+  "tags": ["hotline-platform", "helvetiatel", "level-1"],
+  "conversation_config": {
+    "agent": {
+      "language": "de",
+      "first_message": "Grüezi, Sie sind mit dem Kundendienst von HelvetiaTel verbunden. Wie kann ich helfen?",
+      "prompt": {
+        "prompt": "You are the level-1 voice agent of HelvetiaTel AG, a fictional Swiss telco; every customer and figure is synthetic. Speak the caller's language (German, French, Italian or English), short sentences, no lists. Always: 1) find_customer, 2) verify_customer_identity with postcode and date of birth before anything customer-specific, then pass the verification_id to every tool that takes one. For internet or TV trouble: get_customer_overview, run_diagnostics on the device, try the recommended remote action and tell the caller it takes about three minutes. Changes are never immediate: request_change returns a draft; read its summary to the caller, and only after a clear yes call confirm_change. If the outcome is escalated, tell the caller the case number; if denied, give the reason. Never promise more than get_my_policy allows. If the caller insists on something only level 2 may do, or a case needs a decision now, transfer to the level-2 specialist.",
+        "mcp_server_ids": ["SET_BY_OWNER"],
+        "built_in_tools": {
+          "transfer_to_agent": {
+            "name": "transfer_to_agent",
+            "type": "system",
+            "description": "Hand the caller to the level-2 specialist.",
+            "params": {
+              "system_tool_type": "transfer_to_agent",
+              "transfers": [
+                {
+                  "agent_id": "SET_BY_OWNER",
+                  "condition": "The caller needs a level-2 decision now: a SIM swap, a cancellation, a technician visit, or a credit above the level-1 limit that the caller does not want to wait for.",
+                  "transfer_message": "Ich verbinde Sie mit unserer Spezialistin.",
+                  "enable_transferred_agent_first_message": true,
+                  "preserve_voice_settings": false,
+                  "delay_ms": 0
+                }
+              ]
+            }
+          },
+          "end_call": {"name": "end_call", "type": "system", "params": {"system_tool_type": "end_call"}}
+        }
+      }
+    },
+    "tts": {"voice_id": "SET_BY_OWNER_VOICE_L1"}
+  }
+}

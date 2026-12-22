@@ -91,13 +91,13 @@ Design: [ADR 0008](adr/0008-telco-crm-mcp.md). Contract:
 
 | Item | Status | How it is tested |
 | --- | --- | --- |
-| CRM domain of HelvetiaTel AG: 20 customers, Kombi bundles, devices with diagnostics and remote actions, invoices and credits, five agent profiles | ⬜ open | Go tests per rule on the deterministic seed; every REST answer decodes strictly into the contract types |
-| Policy trace, drafts with confirmation, four-eyes rule, level-2 limits for the voice AI | ⬜ open | Table tests: approver = requester refused; the level-2 AI refused above CHF 100 and for SIM swap, cancellation, optical dispatch |
-| Hash-chained JSONL journal (fsync, torn-line repair, verification) | ⬜ open | A flipped byte fails verification at exactly that `seq`; replay gives identical state and head; k3d hook deletes the pod and requires the same head |
-| MCP server on port 8090: 14 tools, SHA-256 bearer tokens, origin check, rate limit | ⬜ open | Golden JSON-RPC transcripts; schema validation with `jsonschema/v6`; 401, 403 and rate-limit tests; smoke hook calls `initialize`, `tools/list` and one denied call |
-| Hardened proxy in wallboard-api | ⬜ open | `crmproxy_test.go`: header scrubbing, path guard, body limit, SSE pass-through |
-| Call Lab: five deterministic scenarios on a copy-on-write fork | ⬜ open | Same transcript on every run; shared state unchanged afterwards |
-| ElevenLabs blueprints (no credits used) | ⬜ open | Parity test against the server's tool registry; no call to ElevenLabs anywhere |
+| CRM domain of HelvetiaTel AG: 20 customers, Kombi bundles, devices with diagnostics and remote actions, invoices and credits, five agent profiles | 🔨 PR open | `internal/telco`: pricing table tests (Duo, Trio with free Mesh Pod, Quattro, Family Advantage); seed is deterministic, synthetic and uses the fixture ids; remote actions resolve exactly the faults they fix; `TestEveryContractRouteAnswers` decodes every REST answer strictly into the contract types |
+| Policy trace, drafts with confirmation, four-eyes rule, level-2 limits for the voice AI | 🔨 PR open | `TestEvaluateChange`, `TestEvaluateDecisionFourEyes`, `TestFourEyesOverREST`: approver = requester refused; the level-2 AI refused above CHF 100 and for SIM swap, cancellation, optical dispatch; only the drafting agent confirms, within 15 minutes |
+| Hash-chained JSONL journal (fsync, torn-line repair, verification) | 🔨 PR open | `TestJournalFlippedByteFailsAtThatSeq` (fails at exactly seq 3), torn-line and restart tests; `TestReplayRebuildsTheSameState` and `TestJournalAcrossRestart` require identical state and head; k3d hook deletes the pod (same head when a volume is mounted, a valid fresh chain with `emptyDir` in CI) |
+| MCP server on port 8090: 14 tools, SHA-256 bearer tokens, origin check, rate limit | 🔨 PR open | Golden `tools/list` per token and golden JSON-RPC transcripts in `internal/app/crm/testdata/mcp`; strict schema validation with `jsonschema/v6`; 401, 403, 429 and token rotation tests; smoke and k3d hooks call `initialize`, `tools/list` and denied calls |
+| Hardened proxy in wallboard-api | 🔨 PR open | `crmproxy_test.go`: header scrubbing, browser host kept for the cross-origin check, path guard (dot segments, encoded slash and backslash), 64 KiB body limit, SSE pass-through against the real service |
+| Call Lab: five deterministic scenarios on a copy-on-write fork (plus `tv_box_freeze`) | 🔨 PR open | `TestCallLabScenarios`: same transcript on every run, golden transcripts, shared state and journal unchanged afterwards, events reach the live stream |
+| ElevenLabs blueprints (no credits used) | 🔨 PR open | `TestBlueprintParity` against the server's tool registry and token split; `TestBlueprintsHoldNoSecrets`; no call to ElevenLabs anywhere |
 
 ## Stage 8: In-cluster Prometheus monitoring (worktree B)
 

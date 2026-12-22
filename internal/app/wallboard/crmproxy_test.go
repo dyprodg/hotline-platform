@@ -1,6 +1,7 @@
 package wallboard
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"io"
@@ -30,24 +31,28 @@ func crmService(t *testing.T, addr string) *Service {
 }
 
 type seen struct {
-	path, query string
-	header      http.Header
+	path, query, host string
+	header            http.Header
+	body              int
 }
 
 func TestCRMProxyForwardsAndScrubs(t *testing.T) {
 	got := make(chan seen, 1)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got <- seen{r.URL.Path, r.URL.RawQuery, r.Header.Clone()}
+		b, _ := io.ReadAll(r.Body)
+		got <- seen{r.URL.Path, r.URL.RawQuery, r.Host, r.Header.Clone(), len(b)}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{"items":[]}`)
 	}))
 	defer upstream.Close()
 	h := crmService(t, strings.TrimPrefix(upstream.URL, "http://")).Handler()
 
-	for _, tc := range []struct{ persona, want string }{{"marco-l2", "marco-l2"}, {"Marco\r\nX: 1", ""}, {"", ""}} {
+	for _, tc := range []struct{ persona, want string }{{"marco-l2", "marco-l2"}, {"Marco\r\nX: 1", ""}, {"", ""}, {"../sara-sup", ""}} {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/crm/customers?q=muster&limit=5", nil)
+		req.Host = "hotline.example.com"
 		req.Header.Set("Cookie", "__Host-hotline_session=x")
 		req.Header.Set("Authorization", "Bearer x")
+		req.Header.Set("Proxy-Authorization", "Basic x")
 		req.Header.Set("X-Hotline-User", "admin")
 		req.Header.Set("X-Hotline-Other", "x")
 		if tc.persona != "" {
@@ -62,18 +67,46 @@ func TestCRMProxyForwardsAndScrubs(t *testing.T) {
 		if s.path != "/v1/customers" || s.query != "q=muster&limit=5" {
 			t.Errorf("forwarded to %s?%s", s.path, s.query)
 		}
-		if s.header.Get("Cookie") != "" || s.header.Get("Authorization") != "" || s.header.Get("X-Hotline-Other") != "" {
+		if s.host != "hotline.example.com" {
+			t.Errorf("host %q: the cross-origin check in crm-service needs the browser's host", s.host)
+		}
+		if s.header.Get("Cookie") != "" || s.header.Get("Authorization") != "" || s.header.Get("Proxy-Authorization") != "" || s.header.Get("X-Hotline-Other") != "" {
 			t.Errorf("credentials or foreign headers forwarded: %v", s.header)
 		}
 		if s.header.Get(userHeader) != "anonymous" || s.header.Get(personaHeader) != tc.want {
 			t.Errorf("user %q persona %q, want anonymous and %q", s.header.Get(userHeader), s.header.Get(personaHeader), tc.want)
 		}
 	}
+
+	// Bodies are capped at 64 KiB, with and without a Content-Length.
+	big := strings.Repeat("x", crmMaxBody+1)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/crm/changes", strings.NewReader(big))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("large body with length: %d", rec.Code)
+	}
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/crm/changes", io.NopCloser(strings.NewReader(big)))
+	req.ContentLength = -1
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	select {
+	case s := <-got:
+		if s.body > crmMaxBody {
+			t.Errorf("upstream received %d bytes", s.body)
+		}
+	default:
+	}
+	if rec.Code == http.StatusOK {
+		t.Errorf("chunked large body passed: %d", rec.Code)
+	}
 }
 
 func TestCRMProxyRefusesOddPaths(t *testing.T) {
 	h := crmService(t, "127.0.0.1:1").crmProxy()
-	for _, raw := range []string{"/api/v1/crm/", "/api/v1/crm/a/../audit", "/api/v1/crm//customers", "/api/v1/crm/customers/"} {
+	for _, raw := range []string{"/api/v1/crm/", "/api/v1/crm/a/../audit", "/api/v1/crm//customers", "/api/v1/crm/customers/",
+		"/api/v1/crm/./customers", `/api/v1/crm/customers\C-1001`, "/api/v1/crmx/customers", "/api/v1/crm/customers/..",
+		"/api/v1/crm/customers/C%1001"} {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		req.URL.Path = raw
 		rec := httptest.NewRecorder()
@@ -82,12 +115,18 @@ func TestCRMProxyRefusesOddPaths(t *testing.T) {
 			t.Errorf("%s = %d", raw, rec.Code)
 		}
 	}
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.URL = &url.URL{Path: "/api/v1/crm/customers/a/b", RawPath: "/api/v1/crm/customers/a%2Fb"}
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusBadRequest {
-		t.Errorf("encoded slash = %d", rec.Code)
+	for _, u := range []*url.URL{
+		{Path: "/api/v1/crm/customers/a/b", RawPath: "/api/v1/crm/customers/a%2Fb"},
+		{Path: "/api/v1/crm/customers/a/b", RawPath: "/api/v1/crm/customers/a%2fb"},
+		{Path: `/api/v1/crm/customers/a\b`, RawPath: "/api/v1/crm/customers/a%5Cb"},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.URL = u
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s = %d", u.RawPath, rec.Code)
+		}
 	}
 }
 
@@ -102,8 +141,10 @@ func TestCRMProxyWithoutOrUnreachableUpstream(t *testing.T) {
 	}
 }
 
-// The real stub behind the real proxy: JSON and the event stream arrive.
-func TestCRMProxyAgainstTheStub(t *testing.T) {
+// The real crm-service behind the real proxy: reads work anonymously,
+// shared writes are refused without a session, Call Lab works, and its
+// events arrive through the proxy unbuffered.
+func TestCRMProxyAgainstTheService(t *testing.T) {
 	svc, err := crm.New(crm.Config{}, slog.New(slog.NewTextHandler(io.Discard, nil)), prometheus.NewRegistry(), platform.NewReady("test"))
 	if err != nil {
 		t.Fatal(err)
@@ -113,31 +154,55 @@ func TestCRMProxyAgainstTheStub(t *testing.T) {
 	front := httptest.NewServer(crmService(t, strings.TrimPrefix(upstream.URL, "http://")).Handler())
 	defer front.Close()
 
-	resp, err := front.Client().Post(front.URL+"/api/v1/crm/changes", "application/json", strings.NewReader(`{}`))
-	if err != nil {
-		t.Fatal(err)
+	post := func(path, body string) *http.Response {
+		req, _ := http.NewRequest(http.MethodPost, front.URL+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", front.URL)
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		resp, err := front.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
 	}
-	var draft api.ChangeDraft
-	err = json.NewDecoder(resp.Body).Decode(&draft)
+	resp := post("/api/v1/crm/changes", `{"customer_id":"C-1001","kind":"credit","amount_rappen":100,"reason":"x"}`)
+	var e api.Error
+	_ = json.NewDecoder(resp.Body).Decode(&e)
 	_ = resp.Body.Close()
-	if err != nil || resp.StatusCode != http.StatusOK || draft.ID == "" {
-		t.Fatalf("change = %d %+v %v", resp.StatusCode, draft, err)
+	if resp.StatusCode != http.StatusForbidden || e.Code != api.ErrReadOnly {
+		t.Fatalf("anonymous write = %d %+v", resp.StatusCode, e)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, front.URL+"/api/v1/crm/events", nil)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, front.URL+"/api/v1/crm/events", nil)
+	stream, err := front.Client().Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp, err = front.Client().Do(req)
-	if err != nil {
-		t.Fatal(err)
+	defer func() { _ = stream.Body.Close() }()
+	if stream.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("events content type %q", stream.Header.Get("Content-Type"))
 	}
-	defer func() { _ = resp.Body.Close() }()
-	buf := make([]byte, 64)
-	n, err := resp.Body.Read(buf)
-	if err != nil || resp.Header.Get("Content-Type") != "text/event-stream" || !strings.Contains(string(buf[:n]), ": connected") {
-		t.Fatalf("events through the proxy: %q %v", buf[:n], err)
+	lines := bufio.NewScanner(stream.Body)
+	for lines.Scan() && lines.Text() != ": connected" {
 	}
+
+	resp = post("/api/v1/crm/calllab/runs", `{"scenario":"router_fault"}`)
+	var run api.CallLabRunResult
+	err = json.NewDecoder(resp.Body).Decode(&run)
+	_ = resp.Body.Close()
+	if err != nil || resp.StatusCode != http.StatusOK || run.Outcome != api.OutcomeApproved {
+		t.Fatalf("call lab = %d %+v %v", resp.StatusCode, run, err)
+	}
+	for lines.Scan() {
+		if line := lines.Text(); strings.HasPrefix(line, "data: ") {
+			var ev api.CRMEvent
+			if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &ev); err != nil || ev.Edge == "" {
+				t.Fatalf("event %q: %v", line, err)
+			}
+			return
+		}
+	}
+	t.Fatal("no event through the proxy")
 }

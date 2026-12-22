@@ -1,0 +1,25 @@
+{
+  "config": {
+    "name": "HelvetiaTel CRM (level 2)",
+    "description": "Level-2 tools of the HelvetiaTel AG CRM (fictional, synthetic data): everything of level 1 plus the level-2 queue and case decisions under the four-eyes rule.",
+    "url": "https://hotline.example.com/mcp",
+    "transport": "STREAMABLE_HTTP",
+    "approval_policy": "auto_approve_all",
+    "secret_token": {"secret_id": "SET_BY_OWNER"},
+    "request_meta": {
+      "conversation_id": {"variable_name": "system__conversation_id"}
+    },
+    "response_timeout_secs": 10,
+    "pre_tool_speech": "auto",
+    "tool_call_sound": "typing",
+    "tool_call_sound_behavior": "auto",
+    "interruption_mode": "allow",
+    "tool_config_overrides": [
+      {"tool_name": "run_remote_action", "pre_tool_speech": "force", "tool_call_sound": "typing", "interruption_mode": "disable_during_tool"},
+      {"tool_name": "request_change", "pre_tool_speech": "force", "tool_call_sound": "typing", "interruption_mode": "disable_during_tool"},
+      {"tool_name": "confirm_change", "pre_tool_speech": "force", "tool_call_sound": "typing", "interruption_mode": "disable_during_tool"},
+      {"tool_name": "decide_case", "pre_tool_speech": "force", "tool_call_sound": "typing", "interruption_mode": "disable_during_tool"},
+      {"tool_name": "list_l2_queue", "tool_call_sound": "typing"}
+    ]
+  }
+}

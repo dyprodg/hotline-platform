@@ -1,0 +1,200 @@
+package telco
+
+import (
+	"encoding/json"
+	"errors"
+	"slices"
+
+	"github.com/dyprodg/hotline-platform/internal/telco/api"
+)
+
+// Error is a refusal with a contract error code. Its message is fixed text
+// and never echoes input.
+type Error struct {
+	Code api.ErrorCode
+	Msg  string
+}
+
+func (e *Error) Error() string { return e.Msg }
+
+func errf(code api.ErrorCode, msg string) error { return &Error{Code: code, Msg: msg} }
+
+// CodeOf returns the error code of err, ErrInternal for foreign errors.
+func CodeOf(err error) api.ErrorCode {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Code
+	}
+	return api.ErrInternal
+}
+
+// Customer is the full record behind api.Customer, including what the
+// caller must know to be verified.
+type Customer struct {
+	api.Customer
+	PostalCode          string         `json:"postal_code"`
+	BirthDate           string         `json:"birth_date"`
+	Contracts           []*Contract    `json:"contracts"`
+	Devices             []*Device      `json:"devices"`
+	Invoices            []*api.Invoice `json:"invoices"`
+	CreditRappen        int64          `json:"credit_rappen"` // granted, not yet set off against an invoice
+	FailedVerifications int            `json:"failed_verifications"`
+	LastFailedAt        string         `json:"last_failed_at,omitempty"`
+}
+
+// Contract is a subscription with its catalog code.
+type Contract struct {
+	api.Contract
+	Code string `json:"code"`
+}
+
+// Telemetry is the simulated state a diagnosis reads.
+type Telemetry struct {
+	RxDBmTenths     int    `json:"rx_dbm_tenths,omitempty"` // optical receive level, fibre only
+	WiFiChannel     int    `json:"wifi_channel,omitempty"`
+	WiFiNeighbours  int    `json:"wifi_neighbours,omitempty"`
+	StallsLastHour  int    `json:"stalls_last_hour,omitempty"`
+	LatestFirmware  string `json:"latest_firmware,omitempty"`
+	ProvisionedMbit int    `json:"provisioned_mbit,omitempty"`
+	ContractMbit    int    `json:"contract_mbit,omitempty"`
+	Network         string `json:"network,omitempty"` // SIMs: 5G | 4G
+}
+
+// Device is customer premises equipment or a SIM with its faults.
+type Device struct {
+	api.Device
+	Telemetry Telemetry `json:"telemetry"`
+	Faults    []string  `json:"faults"`
+}
+
+// Change is a change request and what became of it.
+type Change struct {
+	Draft     api.ChangeDraft   `json:"draft"`
+	Request   api.ChangeRequest `json:"request"`
+	Actor     string            `json:"actor"`
+	Status    string            `json:"status"` // draft | escalated | denied | confirmed | approved | rejected
+	ReceiptID string            `json:"receipt_id,omitempty"`
+}
+
+// Verification binds a verified caller to a customer and an agent for a
+// while. It is stored under the SHA-256 of its id, never the id itself.
+type Verification struct {
+	CustomerID string `json:"customer_id"`
+	Agent      string `json:"agent"`
+	ExpiresAt  string `json:"expires_at"`
+}
+
+// State is everything the CRM knows. It is folded from the seed and the
+// journal and never changed except by apply.
+type State struct {
+	Customers     []*Customer              `json:"customers"`
+	Agents        []*api.AgentProfile      `json:"agents"`
+	Cases         []*api.SecondLevelCase   `json:"cases"`
+	Changes       map[string]*Change       `json:"changes"`
+	Verifications map[string]*Verification `json:"verifications"`
+	Counters      map[string]int64         `json:"counters"`
+}
+
+// Counter names.
+const (
+	counterChange   = "change"
+	counterCase     = "case"
+	counterReceipt  = "receipt"
+	counterContract = "contract"
+	counterDevice   = "device"
+)
+
+// clone deep-copies the state. The state is small (20 customers), so a JSON
+// round trip is cheap and cannot forget a field.
+func (s *State) clone() *State {
+	b, err := json.Marshal(s)
+	if err != nil {
+		panic(err) // plain data; cannot fail
+	}
+	var c State
+	if err := json.Unmarshal(b, &c); err != nil {
+		panic(err)
+	}
+	if c.Changes == nil {
+		c.Changes = map[string]*Change{}
+	}
+	if c.Verifications == nil {
+		c.Verifications = map[string]*Verification{}
+	}
+	return &c
+}
+
+func (s *State) customer(id string) *Customer {
+	for _, c := range s.Customers {
+		if c.ID == id {
+			return c
+		}
+	}
+	return nil
+}
+
+func (s *State) agent(id string) *api.AgentProfile {
+	for _, a := range s.Agents {
+		if a.ID == id {
+			return a
+		}
+	}
+	return nil
+}
+
+func (s *State) caseByID(id string) *api.SecondLevelCase {
+	for _, c := range s.Cases {
+		if c.ID == id {
+			return c
+		}
+	}
+	return nil
+}
+
+func (c *Customer) device(id string) *Device {
+	for _, d := range c.Devices {
+		if d.ID == id {
+			return d
+		}
+	}
+	return nil
+}
+
+// activeCodes are the catalog codes of the active contracts.
+func (c *Customer) activeCodes() []string {
+	var codes []string
+	for _, k := range c.Contracts {
+		if k.Status == "active" {
+			codes = append(codes, k.Code)
+		}
+	}
+	return codes
+}
+
+// bundle summarises the Kombi bundle of the active contracts.
+func (c *Customer) bundle() *api.BundleSummary {
+	p, err := Price(c.activeCodes())
+	if err != nil || p.Bundle == nil {
+		return nil
+	}
+	b := &api.BundleSummary{Name: p.Bundle.Name, MonthlyRappen: p.MonthlyRappen, DiscountRappen: p.DiscountRappen, Components: []string{}}
+	for _, k := range c.Contracts {
+		if k.Status == "active" && slices.Contains([]string{"mobile", "internet", "tv", "landline"}, k.Kind) {
+			if prod, ok := ProductByCode(k.Code); ok && prod.Kind != KindAddOn {
+				b.Components = append(b.Components, k.ID)
+			}
+		}
+	}
+	return b
+}
+
+// pending counts the cases waiting for level 2.
+func (s *State) pending() int {
+	n := 0
+	for _, c := range s.Cases {
+		if c.Status == api.CaseStatusPendingL2 {
+			n++
+		}
+	}
+	return n
+}
