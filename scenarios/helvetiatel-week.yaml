@@ -1,0 +1,275 @@
+# One week at the customer service of a fictional Swiss telecom operator:
+# fiber, TV, mobile and business customers in three language regions.
+# It is the unified scenario for the telco domain (CRM, WFM, wallboard):
+# the same five teams and 56 agents that internal/wfm schedules.
+#
+# Planted patterns that the dashboards should reveal:
+#   - Monday 07:00-12:00: the monthly invoices arrived over the weekend, so
+#     billing questions more than double and the service level of the
+#     mobile and billing queue drops at the morning peak.
+#   - Tuesday 13:30-16:30: an optical fiber is cut near Lugano. Calls from
+#     the Ticino multiply and fiber faults rise in the whole country.
+#   - The IVR sends some billing callers to the retention queue ("I want to
+#     cancel" is what angry customers say first); agents there transfer
+#     them, which shows as a transfer loop and long handling in retention.
+#   - The Romandie queue is a specialist queue: only the Lausanne team is
+#     strong in French, so it queues over lunch while other teams are idle.
+#   - Two agents in team "bs-mobile" need twice as long for after-call work.
+name: helvetiatel-week
+description: HelvetiaTel AG, ordinary week with a billing surge on Monday and a fiber outage in Lugano on Tuesday
+company: HelvetiaTel AG (fictional)
+org_id: 9b1d4c7e-52a8-4f3b-8e60-7c2f1a9d3b58
+seed: 20260202
+timezone: Europe/Zurich
+start: "2026-02-02T00:00"
+duration: 168h
+
+hours:
+  monday:    {open: "07:00", close: "19:00"}
+  tuesday:   {open: "07:00", close: "19:00"}
+  wednesday: {open: "07:00", close: "19:00"}
+  thursday:  {open: "07:00", close: "19:00"}
+  friday:    {open: "07:00", close: "19:00"}
+  saturday:  {open: "08:00", close: "13:00"}
+
+demand:
+  daily_volume: 2300
+  weekday_factor: {monday: 1.22, tuesday: 1.05, wednesday: 0.98, thursday: 0.96, friday: 0.9, saturday: 0.11}
+  # Two peaks, around 09:30 and 14:30, with a dip over lunch.
+  hourly_profile: {7: 4, 8: 9, 9: 14, 10: 12, 11: 9, 12: 6, 13: 8, 14: 11, 15: 9, 16: 7, 17: 5, 18: 3}
+  daily_noise: 0.05
+  channel_mix: {voice: 0.7, message: 0.18, email: 0.12}
+
+customers:
+  population: 420000
+  business_rate: 0.14
+  languages: {de: 0.64, fr: 0.22, it: 0.08, en: 0.06}
+  patience: {voice: 160s, message: 9m}
+  repeat_probability: 0.5
+  repeat_delay_min: 2h
+  repeat_delay_max: 72h
+  survey_rate: 0.28
+
+ivr:
+  flow_id: 5e8a2f61-0c3d-4b97-a1e4-6d9b3c7f2a15
+  flow_name: HelvetiaTel Hauptmenue
+  duration: 45s
+
+intents:
+  - id: fiber_fault
+    name: Glasfaser und Internet
+    share: 0.17
+    queue: q-fiber-tech
+    talk_time: 5m20s
+    acw_time: 70s
+    hold_rate: 0.3
+    hold_time: 70s
+    self_service_rate: 0.14
+    resolution: 0.72
+    priority: 2
+    wrapups:
+      - {code: ROUTER_RESTARTED, resolved: true}
+      - {code: LINE_RESET, resolved: true}
+      - {code: OUTAGE_INFORMED, resolved: true}
+      - {code: TECHNICIAN_BOOKED, resolved: false}
+      - {code: FIBER_ESCALATED_L2, resolved: false}
+  - id: tv_box
+    name: TV-Box und Replay
+    share: 0.08
+    queue: q-fiber-tech
+    talk_time: 4m40s
+    acw_time: 50s
+    hold_rate: 0.2
+    hold_time: 50s
+    self_service_rate: 0.2
+    resolution: 0.83
+    wrapups:
+      - {code: TV_BOX_RESTARTED, resolved: true}
+      - {code: TV_CHANNELS_RESCANNED, resolved: true}
+      - {code: TV_BOX_REPLACED, resolved: false}
+  - id: mobile
+    name: Mobile, SIM und Roaming
+    share: 0.13
+    queue: q-mobile-billing
+    talk_time: 4m10s
+    acw_time: 45s
+    hold_rate: 0.15
+    hold_time: 40s
+    self_service_rate: 0.22
+    resolution: 0.86
+    wrapups:
+      - {code: SIM_ACTIVATED, resolved: true}
+      - {code: ROAMING_PACK_BOOKED, resolved: true}
+      - {code: NUMBER_PORTING_PENDING, resolved: false}
+  - id: billing
+    name: Rechnung und Mahnung
+    share: 0.21
+    queue: q-mobile-billing
+    talk_time: 4m50s
+    acw_time: 55s
+    hold_rate: 0.22
+    hold_time: 55s
+    self_service_rate: 0.1
+    # Planted pattern: the IVR takes some angry billing callers for
+    # cancellations and sends them to retention.
+    misroute_rate: 0.11
+    misroute_to: q-retention
+    resolution: 0.69
+    wrapups:
+      - {code: INVOICE_EXPLAINED, resolved: true}
+      - {code: CREDIT_GRANTED, resolved: true}
+      - {code: PAYMENT_PLAN_AGREED, resolved: true}
+      - {code: BILLING_ESCALATED_L2, resolved: false}
+      - {code: BILLING_CALLBACK, resolved: false}
+  - id: romandie
+    name: Service clientele Romandie
+    share: 0.15
+    queue: q-romandie
+    talk_time: 4m45s
+    acw_time: 50s
+    hold_rate: 0.2
+    hold_time: 50s
+    self_service_rate: 0.12
+    resolution: 0.8
+    wrapups:
+      - {code: DEMANDE_RESOLUE, resolved: true}
+      - {code: FACTURE_EXPLIQUEE, resolved: true}
+      - {code: RAPPEL_PLANIFIE, resolved: false}
+  - id: ticino
+    name: Servizio clienti Ticino
+    share: 0.07
+    queue: q-ticino
+    talk_time: 4m45s
+    acw_time: 50s
+    hold_rate: 0.2
+    hold_time: 50s
+    self_service_rate: 0.12
+    resolution: 0.8
+    wrapups:
+      - {code: RICHIESTA_RISOLTA, resolved: true}
+      - {code: GUASTO_SEGNALATO, resolved: true}
+      - {code: RICHIAMATA_PIANIFICATA, resolved: false}
+  - id: cancellation
+    name: Kuendigung und Vertragswechsel
+    share: 0.11
+    queue: q-retention
+    talk_time: 7m
+    acw_time: 80s
+    hold_rate: 0.25
+    hold_time: 60s
+    self_service_rate: 0.02
+    resolution: 0.78
+    priority: 1
+    wrapups:
+      - {code: CUSTOMER_RETAINED, resolved: true}
+      - {code: PLAN_CHANGED, resolved: true}
+      - {code: CANCELLATION_CONFIRMED, resolved: true}
+      - {code: COUNTER_OFFER_SENT, resolved: false}
+  - id: business
+    name: Business und KMU
+    share: 0.08
+    queue: q-business-vip
+    talk_time: 6m10s
+    acw_time: 70s
+    hold_rate: 0.25
+    hold_time: 60s
+    self_service_rate: 0.0
+    resolution: 0.84
+    priority: 3
+    wrapups:
+      - {code: BUSINESS_REQUEST_SOLVED, resolved: true}
+      - {code: SLA_TICKET_OPENED, resolved: false}
+      - {code: ACCOUNT_MANAGER_INFORMED, resolved: false}
+
+queues:
+  - {id: q-fiber-tech,     name: Glasfaser und TV,       skill: tech_fiber,   service_level: {target: 0.8,  threshold: 20s}, overflow: {after: 120s, to: q-mobile-billing}}
+  - {id: q-mobile-billing, name: Mobile und Rechnung,    skill: billing,      service_level: {target: 0.8,  threshold: 20s}}
+  - {id: q-romandie,       name: Romandie,               skill: "lang:fr",    service_level: {target: 0.8,  threshold: 25s}}
+  - {id: q-ticino,         name: Ticino,                 skill: "lang:it",    service_level: {target: 0.8,  threshold: 25s}, overflow: {after: 120s, to: q-romandie}}
+  - {id: q-retention,      name: Kuendigung,             skill: retention,    service_level: {target: 0.85, threshold: 20s}, overflow: {after: 90s, to: q-mobile-billing}}
+  - {id: q-business-vip,   name: Business und VIP,       skill: business_vip, service_level: {target: 0.9,  threshold: 15s}, overflow: {after: 60s, to: q-retention}}
+
+# Shifts mirror the work plans of internal/wfm: a three-week rotation of
+# early, mid and late shifts, part-timers in the morning, an expert day
+# shift and the two omnichannel shifts.
+teams:
+  - id: zh-tech
+    name: Zurich Tech
+    site: Zurich
+    size: 14
+    skills: {tech_fiber: 4, billing: 1}
+    senior_share: 0.45
+    shifts:
+      - share: 0.3
+        start: "07:00"
+        end: "16:00"
+        days: [monday, tuesday, wednesday, thursday, friday, saturday]
+        overrides: {saturday: {start: "08:00", end: "13:00"}}
+      - {share: 0.25, start: "08:30", end: "17:30"}
+      - {share: 0.25, start: "10:00", end: "19:00"}
+      - {share: 0.2, start: "08:00", end: "13:00"}
+  - id: bs-mobile
+    name: Basel Mobile
+    site: Basel
+    size: 14
+    skills: {billing: 4, retention: 2, tech_fiber: 1}
+    senior_share: 0.4
+    slow_acw_agents: 2
+    slow_acw_factor: 2.0
+    shifts:
+      - share: 0.3
+        start: "07:00"
+        end: "16:00"
+        days: [monday, tuesday, wednesday, thursday, friday, saturday]
+        overrides: {saturday: {start: "08:00", end: "13:00"}}
+      - {share: 0.25, start: "08:30", end: "17:30"}
+      - {share: 0.25, start: "10:00", end: "19:00"}
+      - {share: 0.2, start: "08:00", end: "13:00"}
+  - id: ls-romandie
+    name: Lausanne Romandie
+    site: Lausanne
+    size: 10
+    skills: {"lang:fr": 4, billing: 2}
+    senior_share: 0.4
+    shifts:
+      - share: 0.4
+        start: "07:30"
+        end: "16:30"
+        days: [monday, tuesday, wednesday, thursday, friday, saturday]
+        overrides: {saturday: {start: "08:00", end: "13:00"}}
+      - {share: 0.4, start: "09:30", end: "18:30"}
+      - {share: 0.2, start: "08:00", end: "13:00"}
+  - id: lu-ticino
+    name: Lugano Ticino
+    site: Lugano
+    size: 8
+    skills: {"lang:it": 4, "lang:fr": 2, tech_fiber: 1}
+    senior_share: 0.5
+    shifts:
+      - share: 0.4
+        start: "07:30"
+        end: "16:30"
+        days: [monday, tuesday, wednesday, thursday, friday, saturday]
+        overrides: {saturday: {start: "08:00", end: "13:00"}}
+      - {share: 0.4, start: "09:30", end: "18:30"}
+      - {share: 0.2, start: "08:00", end: "13:00"}
+  - id: ch-vip-l2
+    name: VIP and Second Level
+    site: Bern
+    size: 10
+    skills: {business_vip: 4, retention: 4, tech_fiber: 2}
+    senior_share: 0.8
+    shifts:
+      - {share: 0.5, start: "08:00", end: "17:00"}
+      - share: 0.2
+        start: "07:00"
+        end: "16:00"
+        days: [monday, tuesday, wednesday, thursday, friday, saturday]
+        overrides: {saturday: {start: "08:00", end: "13:00"}}
+      - {share: 0.3, start: "10:00", end: "19:00"}
+
+incidents:
+  - {name: Rechnungslauf Monatsrechnung, at: "2026-02-02T07:00", duration: 5h, intent: billing, multiplier: 2.2}
+  - {name: Glasfaserunterbruch Lugano (Ticino), at: "2026-02-03T13:30", duration: 3h, intent: ticino, multiplier: 6}
+  - {name: Glasfaserunterbruch Lugano (Stoerungen), at: "2026-02-03T13:30", duration: 3h, intent: fiber_fault, multiplier: 2.4}
+absent_agents: 0

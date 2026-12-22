@@ -29,6 +29,7 @@ export const ROUTES: readonly Route[] = [
   { path: "/queues", label: "2nd Level", title: "Second-level queue", crm: true, load: () => import("./queues/index.tsx") },
   { path: "/agents", label: "Agents", title: "Agents and permissions", crm: true, load: () => import("./agents/index.tsx") },
   { path: "/call-lab", label: "Call Lab", title: "Call Lab", crm: true, load: () => import("./calllab/index.tsx") },
+  { path: "/wfm", label: "WFM", title: "Workforce management", crm: true, load: () => import("./wfm/index.tsx") },
   { path: "/report", label: "Report", title: "Report", load: () => import("./report/index.tsx") },
   {
     path: "/admin/users",

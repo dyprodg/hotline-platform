@@ -12,7 +12,7 @@ export default defineConfig({
   server: { proxy: { "/api": process.env["API"] ?? "http://127.0.0.1:4173" } },
   test: {
     environment: "jsdom",
-    include: ["test/**/*.test.{ts,tsx}"],
+    include: ["test/**/*.test.{ts,tsx}", "src/**/*.test.{ts,tsx}"],
     restoreMocks: true,
   },
 });

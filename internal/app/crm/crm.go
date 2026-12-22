@@ -26,6 +26,7 @@ import (
 	"github.com/dyprodg/hotline-platform/internal/platform"
 	"github.com/dyprodg/hotline-platform/internal/telco"
 	"github.com/dyprodg/hotline-platform/internal/telco/api"
+	"github.com/dyprodg/hotline-platform/internal/wfm"
 )
 
 // maxBody caps every request body.
@@ -84,6 +85,7 @@ type Service struct {
 	eng       *telco.Engine
 	journal   *telco.Journal
 	labBase   *telco.Engine
+	wfm       *wfm.Store
 	mcp       *mcpServer
 	tokens    *tokenStore
 	authFails *ipLimiter
@@ -143,6 +145,7 @@ func New(cfg Config, log *slog.Logger, reg prometheus.Registerer, ready *platfor
 	}
 	s := &Service{
 		cfg: cfg, log: log, ready: ready, metrics: m, eng: eng, journal: j, labBase: labBase,
+		wfm:       wfm.NewStore(),
 		mcp:       newMCPServer(eng, m),
 		tokens:    newTokenStore(cfg.MCPTokensFile, log),
 		authFails: newIPLimiter(10, time.Minute),
