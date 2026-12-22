@@ -23,6 +23,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/dyprodg/hotline-platform/internal/omni"
 	"github.com/dyprodg/hotline-platform/internal/platform"
 	"github.com/dyprodg/hotline-platform/internal/telco"
 	"github.com/dyprodg/hotline-platform/internal/telco/api"
@@ -84,6 +85,7 @@ type Service struct {
 	metrics   *api.Metrics
 	eng       *telco.Engine
 	journal   *telco.Journal
+	inbox     *omni.InboxStore
 	labBase   *telco.Engine
 	wfm       *wfm.Store
 	mcp       *mcpServer
@@ -144,7 +146,9 @@ func New(cfg Config, log *slog.Logger, reg prometheus.Registerer, ready *platfor
 		return nil, err
 	}
 	s := &Service{
-		cfg: cfg, log: log, ready: ready, metrics: m, eng: eng, journal: j, labBase: labBase,
+		cfg: cfg, log: log, ready: ready, metrics: m, eng: eng, journal: j,
+		inbox:     omni.NewInboxStore(cfg.Clock),
+		labBase:   labBase,
 		wfm:       wfm.NewStore(),
 		mcp:       newMCPServer(eng, m),
 		tokens:    newTokenStore(cfg.MCPTokensFile, log),
