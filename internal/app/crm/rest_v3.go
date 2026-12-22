@@ -115,6 +115,12 @@ func isBootstrap(r *http.Request, name string) bool {
 	return slices.ContainsFunc(bootstrapUsers(r), func(b string) bool { return strings.EqualFold(b, name) })
 }
 
+// logSafe strips line breaks before values reach structured logs.
+func logSafe(s string) string {
+	s = strings.ReplaceAll(s, "\r", "")
+	return strings.ReplaceAll(s, "\n", "")
+}
+
 // hashSlot waits for one of the two Argon2id slots.
 func (s *Service) hashSlot(w http.ResponseWriter, r *http.Request) (release func(), ok bool) {
 	select {
@@ -168,7 +174,7 @@ func (s *Service) createUser(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.log.Info("account created", "username", u.Username, "role", u.Role, "by", c.User)
+	s.log.Info("account created", "username", logSafe(u.Username), "role", logSafe(string(u.Role)), "by", logSafe(c.User))
 	writeJSON(w, http.StatusCreated, u)
 }
 
@@ -227,7 +233,7 @@ func (s *Service) resetPassword(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.log.Info("account password reset", "username", u.Username, "by", c.User)
+	s.log.Info("account password reset", "username", logSafe(u.Username), "by", logSafe(c.User))
 	writeJSON(w, http.StatusOK, u)
 }
 
@@ -245,7 +251,7 @@ func (s *Service) deleteUser(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.log.Info("account deleted", "username", u.Username, "by", c.User)
+	s.log.Info("account deleted", "username", logSafe(u.Username), "by", logSafe(c.User))
 	writeJSON(w, http.StatusOK, u)
 }
 
