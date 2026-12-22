@@ -7,7 +7,7 @@ variable "REGISTRY" { default = "ghcr.io/dyprodg/hotline-platform" }
 variable "VERSION"  { default = "dev" }
 
 group "default" {
-  targets = ["hotline-sim", "simulator", "event-gateway", "kpi-service", "wallboard-api", "eventbridge-bridge"]
+  targets = ["hotline-sim", "simulator", "event-gateway", "kpi-service", "wallboard-api", "crm-service", "eventbridge-bridge"]
 }
 
 target "_common" {
@@ -45,6 +45,13 @@ target "wallboard-api" {
   target   = "wallboard-api" # with the front end
   args     = { SERVICE = "wallboard-api" }
   tags     = ["${REGISTRY}/wallboard-api:${VERSION}"]
+}
+
+target "crm-service" {
+  inherits = ["_common"]
+  target   = "crm-service" # with a data directory owned by nonroot
+  args     = { SERVICE = "crm-service" }
+  tags     = ["${REGISTRY}/crm-service:${VERSION}"]
 }
 
 target "eventbridge-bridge" {

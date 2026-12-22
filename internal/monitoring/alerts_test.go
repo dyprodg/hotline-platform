@@ -34,6 +34,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"gopkg.in/yaml.v3"
 
+	"github.com/dyprodg/hotline-platform/internal/app/crm"
 	"github.com/dyprodg/hotline-platform/internal/app/gateway"
 	"github.com/dyprodg/hotline-platform/internal/app/kpiservice"
 	"github.com/dyprodg/hotline-platform/internal/app/simulator"
@@ -180,6 +181,9 @@ func exportedMetrics(t *testing.T) map[string]bool {
 		}
 	}
 	if _, err := wallboard.New(wallboard.Config{Auth: cfg}, quiet, reg, ready); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := crm.New(crm.Config{}, quiet, reg, ready); err != nil {
 		t.Fatal(err)
 	}
 

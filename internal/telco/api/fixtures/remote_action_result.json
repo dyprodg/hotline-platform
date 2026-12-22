@@ -1,0 +1,10 @@
+{
+  "device_id": "D-3001",
+  "action": "reboot_router",
+  "outcome": "ok",
+  "message": "The router restarts now and is back online in about three minutes.",
+  "trace": [
+    {"rule": "identity.verified", "limit": 1, "requested": 1, "unit": "bool", "result": "allow"},
+    {"rule": "action.allowed_l1", "limit": 1, "requested": 1, "unit": "bool", "result": "allow"}
+  ]
+}

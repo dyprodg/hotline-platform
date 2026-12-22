@@ -1,0 +1,31 @@
+{
+  "items": [
+    {
+      "seq": 1,
+      "ts": "2026-12-21T10:02:05+01:00",
+      "actor": "ai-voice-l1",
+      "kind": "identity.verified",
+      "payload": {"customer_id": "C-1007", "verification_id": "VER-000042"},
+      "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "0f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a6978"
+    },
+    {
+      "seq": 2,
+      "ts": "2026-12-21T10:02:51+01:00",
+      "actor": "ai-voice-l1",
+      "kind": "device.diagnostics",
+      "payload": {"customer_id": "C-1007", "device_id": "D-3001", "fault": "ROUTER_MEMORY_LEAK"},
+      "prev": "0f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a6978",
+      "hash": "1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a69780f"
+    },
+    {
+      "seq": 3,
+      "ts": "2026-12-21T10:03:40+01:00",
+      "actor": "ai-voice-l1",
+      "kind": "case.escalated",
+      "payload": {"customer_id": "C-1007", "case_id": "L2-0004", "kind": "credit", "amount_rappen": 12000},
+      "prev": "1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a69780f",
+      "hash": "2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a69780f1e"
+    }
+  ]
+}

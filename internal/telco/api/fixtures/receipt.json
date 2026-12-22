@@ -1,0 +1,11 @@
+{
+  "id": "CNF-000123",
+  "change_id": "CHG-000122",
+  "customer_id": "C-1001",
+  "kind": "credit",
+  "summary": "Credit of CHF 20.00 on the December invoice.",
+  "confirmed_by": "ai-voice-l1",
+  "confirmed_at": "2026-12-21T10:04:12+01:00",
+  "audit_seq": 3,
+  "audit_hash": "2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a69780f1e"
+}

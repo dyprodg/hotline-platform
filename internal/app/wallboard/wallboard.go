@@ -40,6 +40,12 @@ type Config struct {
 	WebDir string
 	// Auth switches on the login. Off when Auth.UsersFile is empty.
 	Auth AuthConfig
+	// CRMAddr is crm-service's internal REST address (host:port), proxied
+	// at /api/v1/crm/. Empty: those routes answer 503.
+	CRMAddr string
+	// PrometheusURL is the base URL of the in-cluster Prometheus behind
+	// /api/v1/monitoring/status. Empty: not configured.
+	PrometheusURL string
 }
 
 // FromEnv reads the configuration.
@@ -57,6 +63,8 @@ func FromEnv(c *platform.Config) Config {
 		PushInterval:   c.Duration("PUSH_INTERVAL", time.Second),
 		WebDir:         c.String("WEB_DIR", "/web"),
 		Auth:           authFromEnv(c),
+		CRMAddr:        c.String("CRM_ADDR", ""),
+		PrometheusURL:  c.String("PROMETHEUS_URL", ""),
 	}
 }
 
@@ -185,6 +193,12 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/snapshot", s.snapshot)
 	mux.HandleFunc("GET /api/v1/stream", s.stream)
 	mux.HandleFunc("GET /api/v1/session", s.session)
+	// Method patterns: a method-less pattern would conflict with "GET /".
+	crm := s.crmProxy()
+	for _, m := range []string{http.MethodGet, http.MethodPost, http.MethodPatch} {
+		mux.Handle(m+" /api/v1/crm/", crm)
+	}
+	mux.HandleFunc("GET /api/v1/monitoring/status", s.monitoringStatus)
 	mux.Handle("GET /", s.web)
 	var h http.Handler = mux
 	if s.auth != nil {

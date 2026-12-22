@@ -11,6 +11,14 @@
 #   7. upgrades to a broken image and checks Helm rolls back on its own while
 #      the API keeps answering
 #
+# Features add their own steps as hooks, so parallel work never edits this
+# file: scripts/e2e-k3d.d/<phase>-<name>.sh is sourced at each phase, in name
+# order, with every variable and function of this script in scope.
+#   images     before the import into k3d; may append to "images"
+#   installed  after the chart is installed and the API is port-forwarded
+#   checks     after the core checks, before the rollback test
+# A hook that waits must bound itself (for example with timeout 120).
+#
 #   VERSION=ci scripts/e2e-k3d.sh
 #
 # Needs docker, k3d, kubectl, helm, go, jq and curl. The cluster is deleted at
@@ -29,10 +37,20 @@ NATS_IMAGE=$(sed -n 's/^  image: \(nats:.*\)$/\1/p' "$CHART/values.yaml")
 # by tag, not by its registry digest.
 BUSYBOX_DIGEST=busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
 BUSYBOX=hotline-e2e/busybox:pinned
-SERVICES=(simulator event-gateway kpi-service wallboard-api)
+SERVICES=(simulator event-gateway kpi-service wallboard-api crm-service)
 WORK=$(mktemp -d)
 
 log() { printf '\n== %s\n' "$*"; }
+
+run_hooks() { # phase
+  local hook
+  for hook in scripts/e2e-k3d.d/"$1"-*.sh; do
+    [[ -f "$hook" ]] || continue
+    log "Hook $(basename "$hook")"
+    # shellcheck source=/dev/null
+    source "$hook"
+  done
+}
 
 cleanup() {
   status=$?
@@ -64,6 +82,7 @@ images=("$NATS_IMAGE" "$BUSYBOX")
 for s in "${SERVICES[@]}"; do images+=("${REGISTRY}/${s}:${VERSION}"); done
 docker image inspect "$NATS_IMAGE" >/dev/null 2>&1 || docker pull -q "$NATS_IMAGE"
 docker pull -q "$BUSYBOX_DIGEST" && docker tag "$BUSYBOX_DIGEST" "$BUSYBOX"
+run_hooks images
 k3d image import -c "$CLUSTER" "${images[@]}"
 
 log "Expected event count from the CLI"
@@ -154,12 +173,19 @@ stop_polling() { # what happened meanwhile; fails if a request failed
 
 log "Every event reaches the public API"
 port_forward
+run_hooks installed
 wait_for_events
 
 log "The same service serves the front end"
 curl -fsS http://127.0.0.1:18080/report | grep -q '<div id="app">'
 curl -fsS -o /dev/null -H 'Accept-Encoding: br' http://127.0.0.1:18080/data/report.parquet
+curl -fsS http://127.0.0.1:18080/flow | grep -q '<div id="app">'
 echo "pages and sample report served"
+
+log "wallboard-api reaches crm-service; monitoring answers without Prometheus"
+curl -fsS http://127.0.0.1:18080/api/v1/crm/customers | jq -e '.items | length > 0' >/dev/null
+curl -fsS http://127.0.0.1:18080/api/v1/monitoring/status | jq -e '.configured == false' >/dev/null
+echo "CRM proxied through the network policy, monitoring status served"
 
 log "NATS rejects clients without a valid key"
 nats_answer() { # seed or nothing -> accepted, rejected or no answer
@@ -245,6 +271,8 @@ kubectl -n "$NS" rollout restart "deploy/${RELEASE}-kpi-service"
 kubectl -n "$NS" rollout status "deploy/${RELEASE}-kpi-service" --timeout=180s
 port_forward
 wait_for_events
+
+run_hooks checks
 
 log "A broken release rolls back on its own"
 wallboard_pods() { # name and restarts of every pod that is not being deleted

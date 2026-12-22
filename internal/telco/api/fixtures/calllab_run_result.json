@@ -1,0 +1,27 @@
+{
+  "scenario": "router_fault",
+  "outcome": "escalated",
+  "steps": [
+    {"seq": 1, "actor": "caller", "edge": "caller->ivr", "say": "My internet keeps dropping since last week."},
+    {
+      "seq": 2,
+      "actor": "ai-voice-l1",
+      "edge": "ai_l1->mcp",
+      "tool": "run_diagnostics",
+      "request": {"customer_id": "C-1007", "device_id": "D-3001", "verification_id": "VER-000042"},
+      "response": {"device_id": "D-3001", "status": "degraded", "fault": "ROUTER_MEMORY_LEAK"}
+    },
+    {
+      "seq": 3,
+      "actor": "ai-voice-l1",
+      "edge": "mcp->crm",
+      "tool": "request_change",
+      "request": {"customer_id": "C-1007", "kind": "credit", "amount_rappen": 12000},
+      "response": {"id": "CHG-000123", "outcome": "escalated", "case_id": "L2-0004"},
+      "trace": [
+        {"rule": "credit.max_l1", "limit": 3000, "requested": 12000, "unit": "rappen", "result": "escalate"}
+      ]
+    },
+    {"seq": 4, "actor": "ai-voice-l1", "edge": "crm->l2", "say": "I have passed your credit to a specialist, case L2-0004."}
+  ]
+}

@@ -95,6 +95,30 @@ wallboardApi:
     # rate limit counts the address the outermost one saw. 0: peer address.
     proxyHops: 0
 
+# Telco CRM and MCP server (docs/adr/0008-telco-crm-mcp.md). Port 8080 is
+# internal (only wallboard-api reaches it, at /api/v1/crm/), port 8090 serves
+# the public MCP endpoint at /mcp, port 8081 the ops endpoints. No NATS.
+crmService:
+  enabled: false
+  # Without a signed-in dashboard user, writes to the shared state are refused
+  # (403). Call Lab runs on a throwaway copy and is unaffected.
+  publicWrites: false
+  # Size of the PersistentVolumeClaim for the journal. Empty: emptyDir, so the
+  # state starts from the seed again on every restart.
+  storage: 256Mi
+  storageClassName: ""
+  mcp:
+    # Secret with the key "tokens": one line "agent-id:sha256-hex" per
+    # accepted bearer token, read again every 30 s. Optional: without it
+    # every tool call is refused.
+    tokensSecretName: hotline-mcp-tokens
+    # Browser origins allowed on /mcp, comma-separated. Requests without an
+    # Origin header (server to server) always pass.
+    allowedOrigins: ""
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {memory: 128Mi}
+
 ingress:
   enabled: false
   className: ""
@@ -116,5 +140,11 @@ monitoring:
     enabled: false
     kind: PrometheusRule
     labels: {}
+  # The in-cluster Prometheus (deploy/orion/monitoring/), installed apart from
+  # this chart. When enabled, wallboard-api serves a reduced summary of its
+  # targets and alerts at /api/v1/monitoring/status.
+  prometheus:
+    enabled: false
+    url: http://prometheus.monitoring.svc.cluster.local:9090
 
 logLevel: info

@@ -1,0 +1,13 @@
+{
+  "id": "CHG-000123",
+  "customer_id": "C-1007",
+  "kind": "credit",
+  "outcome": "escalated",
+  "summary": "Credit of CHF 120.00 exceeds the level-1 limit of CHF 30.00; passed to a level-2 specialist.",
+  "amount_rappen": 12000,
+  "case_id": "L2-0004",
+  "trace": [
+    {"rule": "identity.verified", "limit": 1, "requested": 1, "unit": "bool", "result": "allow"},
+    {"rule": "credit.max_l1", "limit": 3000, "requested": 12000, "unit": "rappen", "result": "escalate"}
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "id": "L2-0004",
+      "customer_id": "C-1007",
+      "kind": "credit",
+      "status": "pending_l2",
+      "summary": "Credit of CHF 120.00 for a four-day internet outage.",
+      "amount_rappen": 12000,
+      "requested_by": "ai-voice-l1",
+      "requested_at": "2026-12-21T10:03:40+01:00",
+      "due_at": "2026-12-21T14:03:40+01:00",
+      "evidence": ["Router D-3001 degraded since 2026-12-17", "Diagnostics fault ROUTER_MEMORY_LEAK"],
+      "trace": [
+        {"rule": "credit.max_l1", "limit": 3000, "requested": 12000, "unit": "rappen", "result": "escalate"}
+      ]
+    }
+  ]
+}
