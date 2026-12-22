@@ -16,3 +16,6 @@ const start = () =>
 export function Report() {
   return <ReportPage start={start} />;
 }
+
+/** The route entry (routes.ts): this module is a chunk of its own. */
+export const Page = Report;

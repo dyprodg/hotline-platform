@@ -18,8 +18,15 @@ export default defineConfig({
   reporter: process.env["CI"] ? [["list"], ["html", { open: "never" }]] : "list",
   use: { baseURL: `http://127.0.0.1:${port}`, trace: "retain-on-failure" },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"] }, testIgnore: "login.spec.ts" },
-    { name: "mobile", use: { ...devices["Pixel 7"] }, testMatch: "pages.spec.ts" },
+    { name: "desktop", use: { ...devices["Desktop Chrome"] }, testIgnore: ["login.spec.ts", "demo.spec.ts"] },
+    // The narrowest common phone, 375 CSS pixels wide.
+    { name: "mobile", use: { ...devices["Pixel 7"], viewport: { width: 375, height: 812 } }, testMatch: "pages.spec.ts" },
+    // Plays the demo storyline and keeps the video (web-reports artifact).
+    {
+      name: "demo",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 }, video: { mode: "on", size: { width: 1280, height: 800 } } },
+      testMatch: "demo.spec.ts",
+    },
     {
       name: "login",
       use: { ...devices["Desktop Chrome"], baseURL: `http://127.0.0.1:${authPort}` },

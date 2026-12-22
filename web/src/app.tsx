@@ -1,23 +1,35 @@
+import type { FunctionComponent } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
-import { Report } from "./report/index.tsx";
+import { follow, onNavigate } from "./nav.ts";
+import { PersonaBar } from "./persona.tsx";
+import { type Route, ROUTES, routeFor } from "./routes.ts";
 import { loadSession, signOut } from "./session.ts";
 import { Wallboard } from "./wallboard/view.tsx";
 
-const PAGES = [
-  { path: "/", label: "Live", title: "Live wallboard" },
-  { path: "/report", label: "Report", title: "Report" },
-] as const;
+// Loaded page modules, kept for the whole visit.
+const loaded = new Map<string, FunctionComponent>();
 
-type Path = (typeof PAGES)[number]["path"];
-
-// wallboard-api answers the same paths, see `pages` in static.go.
-const toPath = (pathname: string): Path => (pathname === "/report" ? "/report" : "/");
+function useLocation() {
+  const read = () => ({ path: routeFor(location.pathname).path, search: location.search });
+  const [where, setWhere] = useState(read);
+  useEffect(() => {
+    const update = () => setWhere(read());
+    window.addEventListener("popstate", update);
+    const off = onNavigate(update);
+    return () => {
+      window.removeEventListener("popstate", update);
+      off();
+    };
+  }, []);
+  return where;
+}
 
 export function App() {
-  const [path, setPath] = useState<Path>(() => toPath(location.pathname));
+  const { path, search } = useLocation();
+  const route = routeFor(path);
   const main = useRef<HTMLElement>(null);
-  const moved = useRef(false);
+  const first = useRef(true);
   const [user, setUser] = useState<string | null>(null);
 
   useEffect(() => {
@@ -25,29 +37,11 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    const onPopState = () => {
-      moved.current = true;
-      setPath(toPath(location.pathname));
-    };
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, []);
-
-  useEffect(() => {
-    document.title = `${PAGES.find((page) => page.path === path)?.title} · Hotline platform`;
+    document.title = `${route.title} · Hotline platform`;
     // After a change of page the focus moves on, as with a full page load.
-    if (moved.current) main.current?.focus();
-  }, [path]);
-
-  const go = (event: MouseEvent, next: Path) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    if (next === path) return;
-    history.pushState(null, "", next);
-    moved.current = true;
-    setPath(next);
-    window.scrollTo(0, 0);
-  };
+    if (!first.current) main.current?.focus();
+    first.current = false;
+  }, [route]);
 
   return (
     <>
@@ -57,14 +51,14 @@ export function App() {
       <header class="site-head">
         <p class="brand">Hotline platform</p>
         <nav aria-label="Pages">
-          {PAGES.map((page) => (
+          {ROUTES.map((r) => (
             <a
-              key={page.path}
-              href={page.path}
-              aria-current={page.path === path ? "page" : undefined}
-              onClick={(event) => go(event, page.path)}
+              key={r.path}
+              href={r.path}
+              aria-current={r.path === route.path ? "page" : undefined}
+              onClick={(event) => follow(event, r.path)}
             >
-              {page.label}
+              {r.label}
             </a>
           ))}
           {user && (
@@ -73,12 +67,13 @@ export function App() {
             </button>
           )}
         </nav>
+        {route.crm && <PersonaBar />}
       </header>
       <main id="main" ref={main} tabIndex={-1}>
-        {path === "/report" ? <Report /> : <Wallboard />}
+        <Page key={route.path + search} route={route} />
       </main>
       <footer class="site-foot">
-        <p>All data is synthetic. Musterwerk Energie AG does not exist.</p>
+        <p>All data is synthetic. HelvetiaTel AG does not exist.</p>
         <p>
           <a href="https://github.com/dyprodg/hotline-platform">Source code</a>
         </p>
@@ -87,3 +82,33 @@ export function App() {
   );
 }
 
+function Page({ route }: { route: Route }) {
+  const [, rerender] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const Loaded = route.load ? loaded.get(route.path) : Wallboard;
+
+  useEffect(() => {
+    if (Loaded || !route.load) return;
+    let live = true;
+    route.load().then(
+      (module) => {
+        loaded.set(route.path, module.Page);
+        if (live) rerender((n) => n + 1);
+      },
+      () => live && setFailed(true),
+    );
+    return () => {
+      live = false;
+    };
+  }, [route, Loaded]);
+
+  if (Loaded) return <Loaded />;
+  return (
+    <header class="page-head">
+      <h1 tabIndex={-1}>{route.title}</h1>
+      <p class="page-note" role="status">
+        {failed ? "This page could not be loaded. Check the connection and reload." : "Loading…"}
+      </p>
+    </header>
+  );
+}

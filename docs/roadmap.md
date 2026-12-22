@@ -118,11 +118,11 @@ Owner of this table: `feat/v2-workspace-ui`. Routes: `/`, `/wallboard`,
 
 | Item | Status | How it is tested |
 | --- | --- | --- |
-| Route-split workspace shell (≤ 18 kB gz) | ⬜ open | Bundle budget in the `Web` job |
-| `/` wallboard with the Erlang C AI-deflection slider and active alerts | ⬜ open | Vitest golden values against `internal/kpi`; Playwright |
-| `/flow` Canvas particle view with table fallback and reduced motion | ⬜ open | Playwright and axe light, dark, phone; Lighthouse on `/flow` |
-| `/crm`, `/queues` (level-2 console, audit chain check), `/agents`, `/call-lab` | ⬜ open | Playwright and axe on every route; Lighthouse on `/crm` and `/call-lab` |
-| Recorded demo (`demo.spec.ts`, video in the `web-reports` artifact) | ⬜ open | Runs in the `Web` job on every build |
+| Route-split workspace shell (≤ 18 kB gz), persona selector, typed CRM client | 🔨 in progress | `scripts/budget.ts` fails `npm run build` above 18 kB (shell) or 8 kB (`/flow`); `crm-api.test.ts`; `pages.spec.ts` checks that each page is its own chunk |
+| `/` wallboard with the Erlang C AI-deflection slider and active alerts | 🔨 in progress | `erlang.test.ts` golden values from `internal/kpi`; `workspace.spec.ts` |
+| `/flow` Canvas particle view with table fallback and reduced motion | 🔨 in progress | `flow.test.ts` (step reducer, 600-particle cap); Playwright and axe light, dark, phone (375 px); Lighthouse on `/flow` |
+| `/crm`, `/queues` (level-2 console, audit chain check), `/agents`, `/call-lab` | 🔨 in progress | `workspace.test.tsx` against the contract fixtures; Playwright and axe on every route; Lighthouse on `/crm` and `/call-lab`; `smoke-compose.d/checks-web.sh` |
+| Recorded demo (`demo.spec.ts`, video in the `web-reports` artifact) | 🔨 in progress | Playwright project `demo` with `video: on`, in the `Web` job on every build |
 
 ## Stage 10: Integration and release
 
