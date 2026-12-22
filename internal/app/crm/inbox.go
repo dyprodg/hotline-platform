@@ -1,7 +1,6 @@
 package crm
 
 import (
-	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -64,20 +63,6 @@ func (s *Service) now() time.Time {
 		return s.cfg.Clock.Now()
 	}
 	return time.Now().In(omni.Zurich)
-}
-
-func (s *Service) failOmni(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, omni.ErrNotFound):
-		writeError(w, http.StatusNotFound, api.ErrNotFound, err.Error())
-	case errors.Is(err, omni.ErrInvalid):
-		writeError(w, http.StatusBadRequest, api.ErrBadRequest, err.Error())
-	case errors.Is(err, omni.ErrConflict):
-		writeError(w, http.StatusConflict, api.ErrConflict, err.Error())
-	default:
-		s.log.Error("inbox request failed", "err", err)
-		writeError(w, http.StatusInternalServerError, api.ErrInternal, "internal error")
-	}
 }
 
 func (s *Service) publishTicketEvent(kind api.EventKind, actor string, t omni.Ticket, edge api.EdgeID) {

@@ -47,6 +47,12 @@ type Config struct {
 	// PrometheusURL is the base URL of the in-cluster Prometheus behind
 	// /api/v1/monitoring/status. Empty: not configured.
 	PrometheusURL string
+	// Optional ElevenLabs live voice bridge (empty = zero-cost simulator).
+	ElevenLabsAPIKeyFile        string
+	ElevenLabsAgentL1ID         string
+	ElevenLabsAgentL2ID         string
+	ElevenLabsCallerAgentID     string
+	ElevenLabsWebhookSecretFile string
 }
 
 // FromEnv reads the configuration.
@@ -58,25 +64,33 @@ func FromEnv(c *platform.Config) Config {
 		}
 	}
 	return Config{
-		KPIAddr:        c.String("KPI_ADDR", "kpi-service:9090"),
-		AllowedOrigins: origins,
-		MaxClients:     500,
-		PushInterval:   c.Duration("PUSH_INTERVAL", time.Second),
-		WebDir:         c.String("WEB_DIR", "/web"),
-		Auth:           authFromEnv(c),
-		CRMAddr:        c.String("CRM_ADDR", ""),
-		PrometheusURL:  c.String("PROMETHEUS_URL", ""),
+		KPIAddr:                     c.String("KPI_ADDR", "kpi-service:9090"),
+		AllowedOrigins:              origins,
+		MaxClients:                  500,
+		PushInterval:                c.Duration("PUSH_INTERVAL", time.Second),
+		WebDir:                      c.String("WEB_DIR", "/web"),
+		Auth:                        authFromEnv(c),
+		CRMAddr:                     c.String("CRM_ADDR", ""),
+		PrometheusURL:               c.String("PROMETHEUS_URL", ""),
+		ElevenLabsAPIKeyFile:        c.String("ELEVENLABS_API_KEY_FILE", ""),
+		ElevenLabsAgentL1ID:         c.String("ELEVENLABS_AGENT_L1_ID", defaultElevenLabsAgentL1ID),
+		ElevenLabsAgentL2ID:         c.String("ELEVENLABS_AGENT_L2_ID", defaultElevenLabsAgentL2ID),
+		ElevenLabsCallerAgentID:     c.String("ELEVENLABS_AGENT_CALLER_ID", ""),
+		ElevenLabsWebhookSecretFile: c.String("ELEVENLABS_WEBHOOK_SECRET_FILE", ""),
 	}
 }
 
 // Service serves the API.
 type Service struct {
-	cfg   Config
-	log   *slog.Logger
-	ready *platform.Ready
-	web   static
-	auth  *Auth        // nil: no login
-	mon   *promMonitor // nil: no Prometheus configured
+	cfg          Config
+	log          *slog.Logger
+	ready        *platform.Ready
+	web          static
+	auth         *Auth        // nil: no login
+	mon          *promMonitor // nil: no Prometheus configured
+	voiceClient  *http.Client
+	voiceBaseURL string
+	voiceNow     func() time.Time
 
 	mu      sync.Mutex
 	latest  []byte
@@ -94,6 +108,9 @@ func New(cfg Config, log *slog.Logger, reg prometheus.Registerer, ready *platfor
 	s := &Service{
 		cfg: cfg, log: log, ready: ready,
 		clients:      map[chan []byte]struct{}{},
+		voiceClient:  newVoiceHTTPClient(),
+		voiceBaseURL: defaultElevenLabsBaseURL,
+		voiceNow:     time.Now,
 		clientsGauge: prometheus.NewGauge(prometheus.GaugeOpts{Name: "hotline_wallboard_stream_clients", Help: "Open event streams."}),
 		pushes:       prometheus.NewCounter(prometheus.CounterOpts{Name: "hotline_wallboard_snapshots_received_total", Help: "Snapshots received from the KPI service."}),
 		lastPush: prometheus.NewGauge(prometheus.GaugeOpts{
@@ -113,6 +130,9 @@ func New(cfg Config, log *slog.Logger, reg prometheus.Registerer, ready *platfor
 		return nil, err
 	}
 	s.auth = auth
+	if s.auth != nil && cfg.ElevenLabsWebhookSecretFile != "" {
+		s.auth.allowVoiceWebhook = true
+	}
 	if cfg.PrometheusURL != "" {
 		mon, err := newPromMonitor(cfg.PrometheusURL, log)
 		if err != nil {
@@ -209,6 +229,7 @@ func (s *Service) Handler() http.Handler {
 		mux.Handle(m+" /api/v1/crm/", crm)
 	}
 	mux.HandleFunc("GET /api/v1/monitoring/status", s.monitoringStatus)
+	s.routesVoice(mux)
 	mux.Handle("GET /", s.web)
 	var h http.Handler = mux
 	if s.auth != nil {

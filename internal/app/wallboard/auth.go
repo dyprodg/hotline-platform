@@ -174,10 +174,11 @@ type Auth struct {
 	limiter *limiter
 	csrf    *http.CrossOriginProtection
 	// Argon2 needs memory; at most two hashes run at once.
-	slots  chan struct{}
-	decoy  argonHash
-	logins *prometheus.CounterVec
-	crm    *crmAuth // nil: only the users file
+	slots             chan struct{}
+	decoy             argonHash
+	logins            *prometheus.CounterVec
+	crm               *crmAuth // nil: only the users file
+	allowVoiceWebhook bool
 }
 
 // NewAuth reads the secret files. It returns nil when cfg is not enabled.
@@ -407,6 +408,10 @@ func (a *Auth) Wrap(next http.Handler) http.Handler {
 	mux.HandleFunc("POST /api/v1/login", a.login)
 	mux.HandleFunc("POST /api/v1/logout", a.logout)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if a.allowVoiceWebhook && r.Method == http.MethodPost && r.URL.Path == "/api/v1/voice/webhook" {
+			next.ServeHTTP(w, r)
+			return
+		}
 		if err := a.csrf.Check(r); err != nil {
 			if r.URL.Path == "/api/v1/login" {
 				a.logins.WithLabelValues("cross_origin").Inc()
