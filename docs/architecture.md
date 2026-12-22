@@ -125,8 +125,47 @@ sources starting with `aws.` are reserved for AWS and its partners. It keeps
 detail-type and detail unchanged, so the same rules serve a real Genesys
 partner bus: pass its name as `event_bus_name`.
 
+## Telco CRM, MCP server and operations workspace (stages 7–9)
+
+Design: [ADR 0008](adr/0008-telco-crm-mcp.md). `crm-service` simulates a Swiss
+telecom operator (*HelvetiaTel AG*) with 20 synthetic customers, Kombi bundles,
+CPE devices with faults and remote actions, invoices, five RBAC agent profiles
+with four-eyes enforcement, a hash-chained JSONL audit journal, and a
+copy-on-write Call Lab.
+
+To keep browser authentication (`internal/app/wallboard/auth.go`) isolated from
+machine-to-machine AI traffic, `crm-service` exposes two distinct HTTP ports:
+
+- `:8080` (internal REST + SSE): reachable only from `wallboard-api` via
+  NetworkPolicy and proxied under `/api/v1/crm/*`.
+- `:8090` (Streamable HTTP JSON-RPC 2.0 `/mcp`): 14 flat-schema tools
+  (12 for L1 voice AI, 14 for L2 voice AI) authenticated via SHA-256 hashed
+  Bearer tokens reloaded every 30 s, with origin checks and per-token rate
+  limits. Matching ElevenLabs agent and MCP blueprints live in
+  `deploy/elevenlabs/`.
+- `:8081` (ops): `/healthz`, `/readyz` and `/metrics` for Prometheus.
+
+The front end (`web/`) splits into route chunks keeping the shell under 18 kB gz
+and `/flow` under 8 kB gz: live wallboard with Erlang C AI-deflection, 60 fps
+Canvas 2D particle traffic flow (`/flow`), Customer 360 (`/crm`), 2nd-Level
+queue with live audit verification (`/queues`), agent RBAC console (`/agents`),
+zero-cost Call Lab (`/call-lab`), and the DuckDB-WASM report (`/report`).
+
+## In-cluster Prometheus monitoring (stage 8)
+
+`deploy/orion/monitoring/` packages a single-pod, ClusterIP-only Prometheus
+(`v3.17.0` pinned by digest, 384 MiB cap, 7 d / 400 MB retention) in namespace
+`monitoring` with a namespaced `Role` limited to `hotline` and an ingress-only
+NetworkPolicy allowing port `9090` solely from `hotline/wallboard-api`.
+`wallboard-api` exposes a reduced, cached summary at `/api/v1/monitoring/status`
+(2 s timeout, 10 s TTL, fixed upstream paths). Alert rules covering both the
+event pipeline and CRM/L2/MCP metrics are tested against 18 planted incidents
+with `promtool` on every build.
+
 ## Next
 
-The ingest service writes the queues into the data lake. Argo CD deploys the chart
-from this repository to the demo server. The status of each item is in
-[roadmap.md](roadmap.md).
+The ingest service writes the queues into the data lake. Server-side opt-ins
+(digest bump with `crmService.enabled`, `deploy/orion/monitoring.sh`, Caddy
+reverse-proxy block, Sealed Secrets bootstrap, dashboard login, and ElevenLabs
+registration) wait for explicit owner approval. See [roadmap.md](roadmap.md)
+and [HANDOFF.md](HANDOFF.md).

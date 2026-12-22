@@ -33,11 +33,6 @@ const (
 	promMaxLabel = 128
 )
 
-// monitors holds one Prometheus client per Service. wallboard.go, which
-// declares Service, is shared by parallel work in this wave, so the state
-// lives here, keyed by the service it belongs to.
-var monitors sync.Map // *Service -> *promMonitor (nil: PROMETHEUS_URL invalid)
-
 // monitoringStatus serves the reduced Prometheus summary. Without a
 // Prometheus it reports configured: false, so the front end can hide the
 // panel without an error. With one, it answers 200 even when Prometheus does
@@ -45,29 +40,12 @@ var monitors sync.Map // *Service -> *promMonitor (nil: PROMETHEUS_URL invalid)
 // upstream error text.
 func (s *Service) monitoringStatus(w http.ResponseWriter, r *http.Request) {
 	st := api.MonitoringStatus{Alerts: []api.MonitoringAlert{}}
-	if m := s.monitor(); m != nil {
-		st = m.status(r.Context())
+	if s.mon != nil {
+		st = s.mon.status(r.Context())
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(st)
-}
-
-// monitor returns the service's Prometheus client, or nil when none is
-// configured or the configured URL is invalid (logged once).
-func (s *Service) monitor() *promMonitor {
-	if s.cfg.PrometheusURL == "" {
-		return nil
-	}
-	if m, ok := monitors.Load(s); ok {
-		return m.(*promMonitor)
-	}
-	m, err := newPromMonitor(s.cfg.PrometheusURL, s.log)
-	if err != nil {
-		s.log.Error("PROMETHEUS_URL is invalid, monitoring status disabled", "err", err)
-	}
-	actual, _ := monitors.LoadOrStore(s, m)
-	return actual.(*promMonitor)
 }
 
 // ValidatePrometheusURL reports whether raw can serve as PROMETHEUS_URL: an

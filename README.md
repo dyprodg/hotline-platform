@@ -24,18 +24,25 @@ flowchart LR
     agents --> quality[Quality]
   end
   sim -->|Genesys events| eb[(EventBridge)]
-  eb -->|rule 1| sqs[SQS] --> lake[(S3 data lake)] --> bi[Report in the browser]
-  eb -->|rule 2| kin[Kinesis] --> live[Live service] --> wall[Wallboard · Grafana · Alerts]
+  eb -->|rule 1| sqs[SQS] --> lake[(S3 data lake)] --> bi[DuckDB-WASM report]
+  eb -->|rule 2| live[KPI + Wallboard API] --> ui["/ · /flow · /crm · /queues · /agents · /call-lab"]
+  ui <-->|REST + SSE proxy| crm["crm-service (HelvetiaTel CRM)"]
+  voice[ElevenLabs Voice AI L1/L2] <-->|"Streamable HTTP /mcp :8090"| crm
+  prom[Prometheus] -.->|scrapes :8081| live
+  prom -.->|scrapes :8081| crm
 ```
 
 | Stage | Status |
 | --- | --- |
 | 1 · Simulation core, event contract, KPIs, CLI, CI | done (#1) |
-| 2 · Services with NATS and gRPC, Helm chart, Terraform for EventBridge, SQS and S3 against an emulator | done (#2, #3) |
+| 2 · Services with NATS and gRPC, Helm chart, Terraform for EventBridge, SQS and S3 against MiniStack | done (#2, #3) |
 | 3 · Argo CD on the server, signed releases, digest bumps, rollback | done (#4, #6); public DNS and proxy wait for the owner |
 | 4 · NATS keys per service, Sealed Secrets, rotation without downtime | done (#7); server bootstrap waits for the owner, see [ADR 0004](docs/adr/0004-secrets.md) |
 | 5 · Live wallboard and browser report (Parquet, DuckDB-WASM), Playwright, axe, Lighthouse | done (#8), see [ADR 0006](docs/adr/0006-front-end.md) |
-| 6 · Login for the dashboards, AWS guardrails and time-limited access, alerts tested against planted incidents | pull request open; server login, AWS account and Prometheus wait for the owner, see [monitoring](docs/monitoring.md) and [ADR 0007](docs/adr/0007-access.md) |
+| 6 · Dashboard login (Argon2id + HMAC), AWS guardrails and time-limited access, alerts tested with promtool | done (#11); server login and AWS account wait for the owner, see [monitoring](docs/monitoring.md) and [ADR 0007](docs/adr/0007-access.md) |
+| 7 · Telco CRM (*HelvetiaTel AG*), RBAC + four-eyes, hash-chained journal, 14-tool MCP server, Call Lab, ElevenLabs blueprints | done (#12, #15), see [ADR 0008](docs/adr/0008-telco-crm-mcp.md) and [deploy/elevenlabs](deploy/elevenlabs/README.md) |
+| 8 · Lean in-cluster Prometheus (384 MiB cap), CRM/L2/MCP alerts (18 planted incidents), `/api/v1/monitoring/status` | done (#13); server install (`deploy/orion/monitoring.sh`) waits for the owner |
+| 9 · Live particle traffic flow (`/flow`), Erlang C AI-deflection slider, Customer 360, 2nd-Level queue, Agents, Call Lab, recorded CI demo | done (#14) |
 
 The full checklist with the test for each item is in [docs/roadmap.md](docs/roadmap.md).
 
@@ -69,13 +76,15 @@ plays it in real time at 60x, for live demos.
 ### The whole platform
 
 Requires Docker. Builds one image per service and starts NATS, the
-simulator, the event gateway, the KPI service and the wallboard API:
+simulator, the event gateway, the KPI service, the HelvetiaTel CRM/MCP
+service and the wallboard API:
 
 ```sh
 make images up
-open http://localhost:8080/               # live wallboard; /report for the report
+open http://localhost:8080/               # wallboard, /flow, /crm, /queues, /agents, /call-lab, /report
 curl -s localhost:8080/api/v1/snapshot | jq '{asOf, events, agents}'
 curl -sN localhost:8080/api/v1/stream     # live updates as server-sent events
+curl -s localhost:8080/api/v1/crm/customers/C-1007 | jq '{customer: .customer.name, bundle: .bundle.name}'
 make down
 ```
 
@@ -146,10 +155,13 @@ visible. See [docs/scenarios.md](docs/scenarios.md).
 | Path | Contents |
 | --- | --- |
 | `cmd/hotline-sim` | Command-line entry point |
-| `web/` | Front end: live wallboard and browser report |
+| `web/` | Front end: wallboard, `/flow` particle river, Customer 360, 2nd-Level console, RBAC, Call Lab, DuckDB-WASM report |
 | `internal/export` | Parquet export of the interval figures |
-| `cmd/simulator`, `cmd/event-gateway`, `cmd/kpi-service`, `cmd/wallboard-api` | Service entry points |
-| `internal/app` | The services, plus the integration test of the whole chain |
+| `cmd/simulator`, `cmd/event-gateway`, `cmd/kpi-service`, `cmd/wallboard-api`, `cmd/crm-service` | Service entry points |
+| `internal/app` | The services (`crm`, `kpiservice`, `wallboard`, `gateway`, `simulator`), plus integration tests |
+| `internal/telco` | *HelvetiaTel AG* CRM domain, Kombi pricing, CPE faults/actions, RBAC + policy trace, hash-chained JSONL journal, frozen API contract (`internal/telco/api`) |
+| `deploy/elevenlabs/` | ElevenLabs Voice AI L1/L2 and Streamable HTTP MCP server blueprints (validated without API calls) |
+| `deploy/orion/` | Server k3d installer, Argo CD apps, Sealed Secrets addon, lean in-cluster Prometheus (`deploy/orion/monitoring/`) |
 | `internal/bus` | NATS JetStream streams and subjects |
 | `internal/platform` | Logging, configuration, health, readiness, metrics |
 | `proto/`, `gen/` | gRPC contract and generated code |

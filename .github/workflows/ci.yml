@@ -247,6 +247,7 @@ jobs:
             echo "the chart accepts NATS authentication without keys"; exit 1
           fi
           kubeconform -strict -summary -kubernetes-version 1.35.0 -skip CustomResourceDefinition deploy/orion/addons/*.yaml
+          kubeconform -strict -summary -kubernetes-version 1.35.0 deploy/orion/monitoring/*.yaml
           helm lint "$chart" --strict -f "$chart/values-orion.yaml"
           helm template hp "$chart" -f "$chart/values-orion.yaml" > /tmp/orion.yaml
           # There is no public schema for SealedSecret; the k3d test applies one.
