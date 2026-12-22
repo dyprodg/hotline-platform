@@ -1,0 +1,494 @@
+/* Customer 360 v3 extensions — lazy-loaded with the /crm chunk. */
+
+.dialog-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.dialog-head h2 {
+  margin: 0;
+}
+
+.dialog-wide {
+  width: min(56rem, calc(100vw - 2rem));
+}
+
+/* Lifecycle control strip — fixed min-height prevents CLS on /crm. */
+.lifecycle-strip {
+  margin-bottom: 1.5rem;
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.lifecycle-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  min-height: 3.5rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.lifecycle-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.375rem 1.25rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.lifecycle-metric {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.375rem;
+}
+
+.lifecycle-metric dt {
+  color: var(--ink-2);
+}
+
+.lifecycle-metric dd {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.lifecycle-panel {
+  padding: 1rem 0.75rem 1.25rem;
+  border-top: 1px solid var(--line);
+  background: var(--page);
+}
+
+.lifecycle-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.lifecycle-controls label {
+  display: block;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  margin-bottom: 0.25rem;
+}
+
+.lifecycle-controls input {
+  width: 6.5rem;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.lifecycle-summary {
+  margin: 0.75rem 0;
+  padding: 0.75rem 1rem;
+  border-left: 3px solid var(--good);
+  background: var(--surface);
+}
+
+.lifecycle-summary h3 {
+  margin-bottom: 0.375rem;
+}
+
+/* Search header bar */
+.search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: end;
+  gap: 1rem;
+}
+
+.search-bar .search {
+  flex: 1 1 18rem;
+}
+
+/* Customer header actions & move warning */
+.section-aside-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.move-warning {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--accent-ink);
+  border-left: 4px solid var(--accent);
+  background: var(--surface);
+}
+
+.move-warning strong {
+  color: var(--accent-ink);
+}
+
+/* Modal forms */
+.modal-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.field {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+}
+
+.field label {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+.field-hint {
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+
+/* Swiss PLZ coverage indicator */
+.coverage-box {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--answered);
+  background: var(--page);
+  font-size: 0.875rem;
+}
+
+.coverage-box-warn {
+  border-left-color: var(--caution);
+}
+
+.coverage-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.25rem;
+}
+
+/* Multi-select product picker in onboarding */
+.product-picker {
+  display: grid;
+  gap: 0.75rem;
+  max-height: 16rem;
+  overflow-y: auto;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  background: var(--page);
+}
+
+.product-group h3 {
+  margin-bottom: 0.375rem;
+  color: var(--ink-2);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.product-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: 0.375rem;
+}
+
+.product-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.product-option-selected {
+  border-color: var(--ink);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.product-option-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.product-option input {
+  margin-top: 0.2rem;
+  accent-color: var(--ink);
+}
+
+.product-option-meta {
+  display: block;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Contract details & table actions */
+.contract-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--ink-2);
+  white-space: normal;
+}
+
+.row-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.375rem;
+}
+
+.offer-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.offer-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--line);
+  background: var(--page);
+  cursor: pointer;
+}
+
+.offer-option-on {
+  border-color: var(--ink);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.offer-option input {
+  margin-top: 0.25rem;
+  accent-color: var(--ink);
+}
+
+/* Dynamic line items in manual invoice modal */
+.item-row {
+  display: grid;
+  grid-template-columns: minmax(10rem, 2fr) 4.5rem 7rem 6.5rem auto;
+  gap: 0.5rem;
+  align-items: end;
+}
+
+@media (max-width: 40rem) {
+  .item-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Printable Swiss QR-Bill */
+.qrbill-sheet {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.qrbill-slip {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) minmax(18rem, 2fr);
+  border: 1px solid var(--ink);
+  background: #ffffff;
+  color: #14171a;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 44rem) {
+  .qrbill-slip {
+    grid-template-columns: 1fr;
+  }
+}
+
+.qrbill-receipt {
+  padding: 1rem;
+  border-right: 1px dashed #14171a;
+  display: grid;
+  align-content: space-between;
+  gap: 0.75rem;
+}
+
+@media (max-width: 44rem) {
+  .qrbill-receipt {
+    border-right: 0;
+    border-bottom: 1px dashed #14171a;
+  }
+}
+
+.qrbill-payment {
+  padding: 1rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (max-width: 34rem) {
+  .qrbill-payment {
+    grid-template-columns: 1fr;
+  }
+}
+
+.qrbill-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.qrbill-label {
+  margin: 0.5rem 0 0.125rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #3f464e;
+}
+
+.qrbill-val {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.qrbill-amount-row {
+  display: flex;
+  gap: 1.5rem;
+  margin-top: 0.75rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid #dcdfe3;
+}
+
+.qrbill-qr {
+  display: block;
+  width: 10.5rem;
+  height: 10.5rem;
+  background: #ffffff;
+  border: 1px solid #dcdfe3;
+}
+
+.qrbill-note {
+  font-size: 0.75rem;
+  color: #565d66;
+}
+
+/* Unified Customer 360 Timeline */
+.timeline-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.timeline {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-left: 2px solid var(--line-strong);
+}
+
+.timeline-item {
+  position: relative;
+  padding: 0.625rem 0 0.625rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.timeline-item::before {
+  content: "";
+  position: absolute;
+  top: 1rem;
+  left: -0.375rem;
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 2px solid var(--ink);
+  background: var(--page);
+}
+
+.timeline-item-recent::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.timeline-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-summary {
+  margin-top: 0.25rem;
+  color: var(--ink);
+}
+
+@media print {
+  .site-head,
+  .site-foot,
+  main,
+  .dialog-head,
+  .qrbill-actions {
+    display: none !important;
+  }
+  .dialog {
+    position: static;
+    width: 100%;
+    max-height: none;
+    border: 0;
+    padding: 0;
+  }
+}

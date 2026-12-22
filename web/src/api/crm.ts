@@ -4,7 +4,9 @@
 //
 // Every figure is synthetic: HelvetiaTel AG does not exist. Money is in
 // Rappen (1 CHF = 100 Rappen).
-import { toLogin } from "../session.ts";
+import { type PlatformRole, toLogin, withViewAs } from "../session.ts";
+
+export type { PlatformRole };
 
 export type Outcome =
   | "ok"
@@ -42,7 +44,26 @@ export type EventKind =
   | "case.decided"
   | "agent.policy_changed"
   | "mcp.call"
-  | "demo.reset";
+  | "demo.reset"
+  // v3: accounts, the editable catalog, master data, lifecycle and billing.
+  | "user.created"
+  | "user.updated"
+  | "user.password_reset"
+  | "user.deleted"
+  | "catalog.product_saved"
+  | "catalog.product_archived"
+  | "catalog.bundle_saved"
+  | "catalog.retention_saved"
+  | "catalog.price_announced"
+  | "customer.created"
+  | "customer.updated"
+  | "contract.cancellation_scheduled"
+  | "contract.retained"
+  | "lifecycle.advanced"
+  | "invoice.created"
+  | "invoice.item_added"
+  | "invoice.paid"
+  | "invoice.dunning";
 
 export const EDGES = [
   "caller->ivr",
@@ -97,6 +118,9 @@ export interface Customer {
   iban: string;
   status: string;
   customer_since: string;
+  street?: string;
+  /** Only on the 360° view and master data answers, never on search results. */
+  postal_code?: string;
 }
 
 export interface Contract {
@@ -108,6 +132,19 @@ export interface Contract {
   start_date: string;
   min_term_end: string;
   monthly_rappen: number;
+  /** Catalog code. */
+  code?: string;
+  notice_days?: number;
+  cancellation_reason?: string;
+  cancelled_by?: "customer" | "provider";
+  cancelled_at?: string;
+  effective_date?: string;
+  early_termination_fee_rappen?: number;
+  retention_offer_code?: string;
+  retention_discount_percent?: number;
+  retention_until?: string;
+  /** Last day of the fee-free cancellation right of a price announcement. */
+  special_cancellation_until?: string;
 }
 
 export interface BundleSummary {
@@ -124,7 +161,39 @@ export interface Invoice {
   amount_rappen: number;
   status: string;
   due_date: string;
+  line_items?: InvoiceLineItem[];
+  /** Without VAT; the VAT is contained in amount_rappen. */
+  subtotal_rappen?: number;
+  vat_rappen?: number;
+  dunning_level?: number;
+  dunning_fee_rappen?: number;
+  /** 27 digits, synthetic. */
+  qr_reference?: string;
+  creditor_iban?: string;
+  paid_at?: string;
+  payment_method?: PaymentMethod;
 }
+
+/** One position of an invoice; amounts include VAT, a credit is negative. */
+export interface InvoiceLineItem {
+  description: string;
+  quantity: number;
+  unit_rappen: number;
+  total_rappen?: number;
+  /** Basis points: 0, 260 or 810. */
+  vat_rate_bps?: number;
+}
+
+export const PAYMENT_METHODS = ["qr_bill", "lsv", "card", "twint"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export const CANCELLATION_MODES = ["ordinary", "extraordinary", "provider_dunning", "provider_fraud"] as const;
+export type CancellationMode = (typeof CANCELLATION_MODES)[number];
+
+/** Billing constants (VATRateBps, CreditorIBAN, reminder fees). */
+export const VAT_RATE_BPS = 810;
+export const CREDITOR_IBAN = "CH00 0070 0110 0061 1600 2";
+export const MIN_PASSWORD_LENGTH = 10;
 
 export interface Device {
   id: string;
@@ -134,6 +203,7 @@ export interface Device {
   status: string;
   firmware: string;
   last_seen: string;
+  contract_id?: string;
 }
 
 export interface CustomerOverview {
@@ -143,6 +213,8 @@ export interface CustomerOverview {
   devices: Device[];
   open_cases: SecondLevelCase[];
   invoices: Invoice[];
+  /** Fibre availability at the address; set on the answer to an onboarding. */
+  coverage?: Coverage;
 }
 
 export interface DiagnosticCheck {
@@ -330,7 +402,247 @@ export interface MonitoringStatus {
   alerts: { name: string; severity: string; since: string }[];
 }
 
-// The 14 MCP tools (internal/telco/api/tools.go), in tools/list order.
+// ------------------------------------------------------------- v3: accounts
+
+export interface UserAccount {
+  username: string;
+  display_name: string;
+  email: string;
+  role: PlatformRole;
+  active: boolean;
+  /** Linked agent profile, for example marco-l2. */
+  agent_id?: string;
+  created_at: string;
+  updated_at: string;
+  source: "bootstrap" | "crm";
+  has_password: boolean;
+}
+
+export interface UserCreateRequest {
+  username: string;
+  display_name: string;
+  email: string;
+  role: PlatformRole;
+  password: string;
+  agent_id?: string;
+}
+
+export interface UserPatch {
+  display_name?: string;
+  email?: string;
+  role?: PlatformRole;
+  active?: boolean;
+  agent_id?: string;
+}
+
+// -------------------------------------------------------------- v3: catalog
+
+export const PRODUCT_KINDS = ["mobile", "internet", "tv", "landline", "addon", "hardware"] as const;
+export type ProductKind = (typeof PRODUCT_KINDS)[number];
+
+/** A catalog entry; prices are list prices including VAT, in Rappen. */
+export interface Product {
+  code: string;
+  name: string;
+  kind: ProductKind;
+  /** The contract kind it is booked as (add-ons: their parent). */
+  contract_kind: ProductKind | "";
+  monthly_rappen: number;
+  one_off_rappen: number;
+  /** Hardware code that comes with the product. */
+  includes?: string;
+  description: string;
+  min_term_months: number;
+  notice_days: number;
+  /** False for an archived product. */
+  active: boolean;
+}
+
+export interface ProductInput {
+  code: string;
+  name: string;
+  kind: ProductKind;
+  contract_kind?: ProductKind;
+  monthly_rappen: number;
+  one_off_rappen?: number;
+  includes?: string;
+  description: string;
+  min_term_months?: number;
+  notice_days?: number;
+  active?: boolean;
+}
+
+/** Absent fields stay as they are; code and kind cannot change. */
+export type ProductPatch = Partial<Omit<ProductInput, "code" | "kind">>;
+
+export interface Bundle {
+  code: string;
+  name: string;
+  /** Monthly. */
+  discount_rappen: number;
+  free_hardware?: string;
+  requires: ProductKind[];
+  any_of?: ProductKind[];
+}
+
+export interface BundlePatch {
+  name?: string;
+  discount_rappen?: number;
+  free_hardware?: string;
+  requires?: ProductKind[];
+  any_of?: ProductKind[];
+}
+
+export interface RetentionOffer {
+  code: string;
+  name: string;
+  discount_percent: number;
+  duration_months: number;
+  description: string;
+  active: boolean;
+  one_off_credit_rappen?: number;
+  free_hardware?: string;
+}
+
+export interface PriceAnnouncement {
+  id: string;
+  product_code: string;
+  old_monthly_rappen: number;
+  new_monthly_rappen: number;
+  effective_date: string;
+  special_cancellation_until: string;
+  affected_customers: number;
+  announced_at: string;
+}
+
+export interface PriceAnnouncementRequest {
+  product_code: string;
+  new_monthly_rappen: number;
+  effective_date?: string;
+  special_cancellation_until?: string;
+}
+
+export interface CatalogView {
+  products: Product[];
+  bundles: Bundle[];
+  family_discount_percent: number;
+  retention_offers: RetentionOffer[];
+  price_announcements: PriceAnnouncement[];
+}
+
+// ------------------------------------------- v3: customers, lifecycle, billing
+
+/** Fibre availability at a Swiss postcode. */
+export interface Coverage {
+  postal_code: string;
+  city: string;
+  fiber_10g: boolean;
+  fiber_1g: boolean;
+  home_5g: boolean;
+  max_down_mbit: number;
+  recommended_product: string;
+  note: string;
+}
+
+export interface CustomerCreateRequest {
+  name: string;
+  segment: string;
+  language: string;
+  street: string;
+  postal_code: string;
+  city: string;
+  /** YYYY-MM-DD */
+  birth_date: string;
+  phone?: string;
+  email?: string;
+  /** Catalog codes. */
+  products: string[];
+}
+
+export interface CustomerPatch {
+  name?: string;
+  email?: string;
+  phone?: string;
+  language?: string;
+  segment?: string;
+  street?: string;
+  postal_code?: string;
+  city?: string;
+  status?: string;
+}
+
+export interface CustomerUpdateResult {
+  customer: Customer;
+  coverage: Coverage;
+  /** Set when the internet product does not reach the new address. */
+  move_warning?: string;
+}
+
+export interface CancellationRequest {
+  mode: CancellationMode;
+  reason: string;
+  verification_id?: string;
+}
+
+export interface RetentionRequest {
+  offer_code: string;
+  reason: string;
+  verification_id?: string;
+}
+
+export interface PendingCancellation {
+  customer_id: string;
+  customer_name: string;
+  contract_id: string;
+  product: string;
+  status: string;
+  effective_date: string;
+  cancelled_by?: string;
+  cancellation_reason?: string;
+  early_termination_fee_rappen?: number;
+  days_left: number;
+}
+
+export interface LifecycleStatus {
+  /** The business date the ticker has reached. */
+  lifecycle_date: string;
+  pending_cancellations: PendingCancellation[];
+  terminated_count: number;
+  suspended_customers_count: number;
+  dunning_invoices_count: number;
+}
+
+export interface LifecycleAdvanceResult {
+  lifecycle_date: string;
+  terminated_contracts: Contract[];
+  deprovisioned_devices: Device[];
+  generated_invoices: Invoice[];
+}
+
+export interface InvoiceCreateRequest {
+  /** YYYY-MM */
+  period: string;
+  /** YYYY-MM-DD */
+  due_date: string;
+  line_items: InvoiceLineItem[];
+}
+
+export interface PaymentRequest {
+  method: PaymentMethod;
+  reference?: string;
+}
+
+export interface TimelineEvent {
+  /** Journal sequence; 0 for history older than the journal. */
+  seq: number;
+  ts: string;
+  kind: EventKind;
+  actor: string;
+  via?: string;
+  summary: string;
+}
+
+// The 19 MCP tools (internal/telco/api/tools.go), in tools/list order.
 export const ALL_TOOLS = [
   "find_customer",
   "verify_customer_identity",
@@ -346,6 +658,11 @@ export const ALL_TOOLS = [
   "list_l2_queue",
   "decide_case",
   "get_my_policy",
+  "list_catalog",
+  "check_fiber_availability",
+  "get_customer_timeline",
+  "schedule_cancellation",
+  "apply_retention_offer",
 ] as const;
 export const L1_TOOLS: readonly string[] = ALL_TOOLS.filter((t) => t !== "list_l2_queue" && t !== "decide_case");
 export const READ_ONLY_TOOLS: readonly string[] = [
@@ -356,6 +673,9 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   "get_case",
   "list_l2_queue",
   "get_my_policy",
+  "list_catalog",
+  "check_fiber_availability",
+  "get_customer_timeline",
 ];
 
 // ---------------------------------------------------------------- persona
@@ -432,7 +752,10 @@ export function describeError(error: unknown): string {
     case "four_eyes":
       return "Four-eyes rule: the approver must not be the agent who asked.";
     case "forbidden":
-      return "The persona you act as is not allowed to do this.";
+      if (error.message.startsWith(ROLE_NEEDED)) {
+        return `Your platform role may not do this. It needs ${error.message.slice(ROLE_NEEDED.length)}.`;
+      }
+      return `The persona you act as is not allowed to do this${said(error) ? `: ${error.message}` : ""}.`;
     case "verification_required":
       return "Verify the caller's identity first.";
     case "not_found":
@@ -440,19 +763,26 @@ export function describeError(error: unknown): string {
     case "rate_limited":
       return "Too many changes in a short time. Wait a moment.";
     case "conflict":
-      return "Someone changed this meanwhile. Reload and try again.";
+      return said(error) ? sentence(error.message) : "Someone changed this meanwhile. Reload and try again.";
     default:
       break;
   }
   if (error.status === 503 || error.status === 502) return "The CRM is not connected on this server.";
-  return error.message || "Something went wrong. Please try again.";
+  return said(error) ? sentence(error.message) : "Something went wrong. Please try again.";
 }
+
+const ROLE_NEEDED = "this needs the role ";
+
+/** Whether the server gave one of its own fixed sentences. */
+const said = (error: ApiError) => error.message !== "" && !error.message.startsWith("HTTP ");
+
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1) + (/[.!?]$/.test(text) ? "" : ".");
 
 function isErrorBody(value: unknown): value is { error: string; code?: ErrorCode } {
   return typeof value === "object" && value !== null && typeof (value as { error?: unknown }).error === "string";
 }
 
-type Method = "GET" | "POST" | "PATCH";
+type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
 export interface RequestOptions {
   signal?: AbortSignal;
@@ -464,7 +794,7 @@ export interface RequestOptions {
 
 /** One call. Throws ApiError; on 401 the browser goes to the login. */
 export async function request<T>(method: Method, path: string, body?: unknown, options: RequestOptions = {}): Promise<T> {
-  const headers: Record<string, string> = { Accept: "application/json" };
+  const headers = withViewAs({ Accept: "application/json" });
   const persona = getPersona();
   if (persona) headers["X-Hotline-Persona"] = persona;
   const init: RequestInit = { method, headers, cache: "no-store" };
@@ -545,6 +875,60 @@ export const crm = {
   verifyAudit: (o?: RequestOptions) => request<AuditVerifyResult>("GET", "/audit/verify", undefined, o),
   runScenario: (scenario: Scenario, o?: RequestOptions) =>
     request<CallLabRunResult>("POST", "/calllab/runs", { scenario }, o),
+
+  // v3: accounts (administrators only).
+  listUsers: (o?: RequestOptions) => request<Page<UserAccount>>("GET", "/users", undefined, o),
+  createUser: (body: UserCreateRequest, o?: RequestOptions) => request<UserAccount>("POST", "/users", body, o),
+  patchUser: (username: string, body: UserPatch, o?: RequestOptions) =>
+    request<UserAccount>("PATCH", `/users/${id(username)}`, body, o),
+  resetPassword: (username: string, password: string, o?: RequestOptions) =>
+    request<UserAccount>("POST", `/users/${id(username)}/password`, { password }, o),
+  deleteUser: (username: string, o?: RequestOptions) => request<UserAccount>("DELETE", `/users/${id(username)}`, undefined, o),
+
+  // v3: the editable catalog (product management).
+  catalog: (o?: RequestOptions) => request<CatalogView>("GET", "/catalog", undefined, o),
+  createProduct: (body: ProductInput, o?: RequestOptions) => request<Product>("POST", "/catalog/products", body, o),
+  patchProduct: (code: string, body: ProductPatch, o?: RequestOptions) =>
+    request<Product>("PATCH", `/catalog/products/${id(code)}`, body, o),
+  archiveProduct: (code: string, o?: RequestOptions) =>
+    request<Product>("DELETE", `/catalog/products/${id(code)}`, undefined, o),
+  patchBundle: (code: string, body: BundlePatch, o?: RequestOptions) =>
+    request<Bundle>("PATCH", `/catalog/bundles/${id(code)}`, body, o),
+  saveRetentionOffer: (body: RetentionOffer, o?: RequestOptions) =>
+    request<RetentionOffer>("POST", "/catalog/retention-offers", body, o),
+  deleteRetentionOffer: (code: string, o?: RequestOptions) =>
+    request<RetentionOffer>("DELETE", `/catalog/retention-offers/${id(code)}`, undefined, o),
+  announcePrice: (body: PriceAnnouncementRequest, o?: RequestOptions) =>
+    request<PriceAnnouncement>("POST", "/catalog/price-announcement", body, o),
+
+  // v3: coverage, onboarding, master data and the customer's history.
+  coverage: (postalCode: string, o?: RequestOptions) =>
+    request<Coverage>("GET", `/coverage?postal_code=${encodeURIComponent(postalCode)}`, undefined, o),
+  createCustomer: (body: CustomerCreateRequest, o?: RequestOptions) =>
+    request<CustomerOverview>("POST", "/customers", body, o),
+  patchCustomer: (customerId: string, body: CustomerPatch, o?: RequestOptions) =>
+    request<CustomerUpdateResult>("PATCH", `/customers/${id(customerId)}`, body, o),
+  timeline: (customerId: string, order: "asc" | "desc" = "desc", o?: RequestOptions) =>
+    request<Page<TimelineEvent>>("GET", `/customers/${id(customerId)}/timeline?order=${order}`, undefined, o),
+
+  // v3: the contract lifecycle.
+  cancelContract: (customerId: string, contractId: string, body: CancellationRequest, o?: RequestOptions) =>
+    request<Contract>("POST", `/customers/${id(customerId)}/contracts/${id(contractId)}/cancel`, body, o),
+  retainContract: (customerId: string, contractId: string, body: RetentionRequest, o?: RequestOptions) =>
+    request<Contract>("POST", `/customers/${id(customerId)}/contracts/${id(contractId)}/retain`, body, o),
+  lifecycleStatus: (o?: RequestOptions) => request<LifecycleStatus>("GET", "/lifecycle/status", undefined, o),
+  advanceLifecycle: (days: number, o?: RequestOptions) =>
+    request<LifecycleAdvanceResult>("POST", "/lifecycle/advance", { days }, o),
+
+  // v3: billing.
+  createInvoice: (customerId: string, body: InvoiceCreateRequest, o?: RequestOptions) =>
+    request<Invoice>("POST", `/customers/${id(customerId)}/invoices`, body, o),
+  addInvoiceItem: (customerId: string, invoiceId: string, body: InvoiceLineItem, o?: RequestOptions) =>
+    request<Invoice>("POST", `/customers/${id(customerId)}/invoices/${id(invoiceId)}/items`, body, o),
+  payInvoice: (customerId: string, invoiceId: string, body: PaymentRequest, o?: RequestOptions) =>
+    request<Invoice>("POST", `/customers/${id(customerId)}/invoices/${id(invoiceId)}/pay`, body, o),
+  dunInvoice: (customerId: string, invoiceId: string, reason = "", o?: RequestOptions) =>
+    request<Invoice>("POST", `/customers/${id(customerId)}/invoices/${id(invoiceId)}/dunning`, reason ? { reason } : {}, o),
 };
 
 /** The reduced Prometheus summary of wallboard-api. */

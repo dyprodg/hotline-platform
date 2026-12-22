@@ -131,3 +131,15 @@ Routes: `/`, `/wallboard`, `/flow`, `/crm`, `/queues`, `/agents`,
 | Merge Monitoring (#13), CRM+MCP (#15) and Workspace UI (#14) with all required checks green | ✅ done (#13, #14, #15) | All 10 CI checks green on every merge, including Playwright against the real `crm-service` and k3d E2E with live Prometheus scraping `crm-service` |
 | Documentation (`HANDOFF.md`, `README.md`, `architecture.md`, `roadmap.md`) and `kubeconform` check on `deploy/orion/monitoring/` | ✅ done | Verified in CI |
 | `crm-service`, Prometheus and ElevenLabs on the server | ⬜ owner only: digest bump with `crmService.enabled`, `deploy/orion/monitoring.sh`, dashboard login before `publicWrites`, Caddy block, MCP tokens, ElevenLabs blueprint registration | `/mcp` answers `initialize` through the public host; Prometheus targets `up` |
+
+## Stage 11: Enterprise Telco CRM, Catalog Studio & Multi-User RBAC (v3 Wave A)
+
+Routes added: `/catalog` (*Catalog studio*), `/admin/users` (*Accounts and governance*), plus lazy `Cmd+K` quick switcher across all routes.
+
+| Item | Status | How it is tested |
+| --- | --- | --- |
+| Multi-user Argon2id accounts (bootstrap Sealed Secret + CRM-managed CRUD), 6 platform roles (`agent_l1`..`admin`), `X-Hotline-View-As` live role switcher & route/API enforcement | 🔨 in progress (Wave A) | Go `-race` tests in `internal/app/wallboard/accounts_test.go` and `internal/telco/v3_test.go`; Playwright login + `/admin/users` E2E and Vitest unit tests; Helm `crmService.resources.limits.memory` bumped to `256Mi` for Argon2id headroom |
+| Editable product catalog, Kombi Duo/Trio/Quattro discount editor, retention offers manager, and regulatory price announcements granting fee-free special cancellation rights | 🔨 in progress (Wave A) | Go `-race` tests (`catalog_ops.go`, `rest_v3.go`); `/catalog` Vitest & Playwright + axe E2E tests |
+| Customer onboarding with live Swiss PLZ fibre availability check (`/v1/coverage`), master data editing & rural address move warnings, unified Customer 360 timeline | 🔨 in progress (Wave A) | Go `-race` tests (`customers.go`, `coverage.go`, `timeline.go`); `/crm` Vitest & Playwright + axe E2E tests |
+| Full contract lifecycle (ordinary/extraordinary/provider cancellation, calculated effective date & ETF, retention saves, lifecycle clock ticker terminating contracts, deprovisioning devices & issuing final settlement invoices) | 🔨 in progress (Wave A) | Go `-race` tests (`lifecycle.go`, `v3_test.go`); `/crm` lifecycle ticker Vitest & Playwright E2E tests |
+| Itemised Swiss billing (8.1% MWST, 27-digit QR reference, printable Swiss QR-Bill dialog, `qr_bill`/`lsv`/`card`/`twint` payments, 5-stage dunning escalation, line items, manual invoices) & 19 MCP tools | 🔨 in progress (Wave A) | Go `-race` tests (`billing.go`, MCP golden tests); `/crm` billing & QR-Bill Vitest + Playwright + axe E2E tests; shell chunk `≤ 18 kB gz`, Lighthouse 100/100/100/90+ |

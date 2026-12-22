@@ -4,6 +4,8 @@
 // first visit.
 import type { FunctionComponent } from "preact";
 
+import type { Session } from "./session.ts";
+
 export interface PageModule {
   Page: FunctionComponent;
 }
@@ -14,6 +16,8 @@ export interface Route {
   title: string;
   /** Pages that talk to the CRM show the persona selector. */
   crm?: boolean;
+  /** Only administrators get this page; it stays open to them in view-as. */
+  adminOnly?: boolean;
   load?: () => Promise<PageModule>;
 }
 
@@ -21,10 +25,19 @@ export const ROUTES: readonly Route[] = [
   { path: "/", label: "Live", title: "Live wallboard" },
   { path: "/flow", label: "Flow", title: "Traffic flow", load: () => import("./flow/index.tsx") },
   { path: "/crm", label: "CRM", title: "Customer 360", crm: true, load: () => import("./crm/index.tsx") },
+  { path: "/catalog", label: "Catalog", title: "Catalog studio", crm: true, load: () => import("./catalog/index.tsx") },
   { path: "/queues", label: "2nd Level", title: "Second-level queue", crm: true, load: () => import("./queues/index.tsx") },
   { path: "/agents", label: "Agents", title: "Agents and permissions", crm: true, load: () => import("./agents/index.tsx") },
   { path: "/call-lab", label: "Call Lab", title: "Call Lab", crm: true, load: () => import("./calllab/index.tsx") },
   { path: "/report", label: "Report", title: "Report", load: () => import("./report/index.tsx") },
+  {
+    path: "/admin/users",
+    label: "Admin",
+    title: "Accounts and governance",
+    crm: true,
+    adminOnly: true,
+    load: () => import("./admin/index.tsx"),
+  },
 ];
 
 /** The route for a path; /wallboard and anything unknown is the wallboard. */
@@ -32,3 +45,15 @@ export function routeFor(pathname: string): Route {
   const clean = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   return ROUTES.find((route) => route.path === clean) ?? (ROUTES[0] as Route);
 }
+
+/**
+ * Whether the role the session acts in may open a page. wallboard-api names
+ * the pages (allowed_routes); without that list, on a stack without login,
+ * every page is open.
+ */
+export function allowed(route: Route, session: Session | null): boolean {
+  return !session?.allowedRoutes || session.allowedRoutes.includes(route.path);
+}
+
+/** The pages of the navigation for a session. */
+export const routesFor = (session: Session | null): Route[] => ROUTES.filter((route) => allowed(route, session));
