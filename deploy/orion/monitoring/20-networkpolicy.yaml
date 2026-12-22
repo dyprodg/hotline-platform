@@ -1,0 +1,42 @@
+# Ingress only, like the chart. Default deny for the namespace, then port
+# 9090 for wallboard-api alone: one "from" entry with both selectors, so a
+# client must be in the namespace "hotline" AND be a wallboard-api pod.
+#
+# No egress rules on purpose: traffic to the Kubernetes API is DNAT'd
+# (10.43.0.1:443 -> node:6443) and whether k3s matches a policy before or
+# after that is fragile; a wrong rule breaks service discovery silently.
+# Scrapes into "hotline" are admitted there by the chart's metrics policy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: hotline-monitoring
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: prometheus-from-wallboard-api
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: prometheus
+    app.kubernetes.io/part-of: hotline-monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: prometheus
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: hotline
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: wallboard-api
+      ports:
+        - {port: 9090, protocol: TCP}

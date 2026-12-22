@@ -66,9 +66,83 @@ type world struct {
 	rateLimited float64
 	// backlog is the number of raw events the gateway has not processed.
 	backlog float64
+
+	// crm-service, per minute: REST and MCP answers with 5xx, refused MCP
+	// requests, the share of tool calls that fail, how long a tool call
+	// takes, the level-2 queue, and whether the audit chain verifies.
+	crm5xx, mcpAuthFailures, mcpErrorShare float64
+	mcpCallSeconds, casesPending           float64
+	auditChainBroken                       bool
 }
 
-var jobs = []string{"simulator", "event-gateway", "kpi-service", "wallboard-api"}
+var jobs = []string{"simulator", "event-gateway", "kpi-service", "wallboard-api", "crm-service"}
+
+// Normal crm-service traffic per minute, and the size of the level-2 queue
+// on an ordinary day: a few cases, decided within minutes.
+const (
+	crmRequestsPerMinute = 20.0
+	mcpCallsPerMinute    = 12.0
+	mcpNormalSeconds     = 0.04
+	casesPendingNormal   = 3.0
+)
+
+// mcpBuckets are crm-service's latency buckets (internal/telco/api/metrics.go).
+var mcpBuckets = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5}
+
+// crmCounters are crm-service's counters, summed over the recording.
+type crmCounters struct {
+	ok, failed, authFailures, calls, errors float64
+	buckets                                 []float64 // cumulative, per mcpBuckets plus +Inf
+}
+
+// sample adds one step of crm-service traffic and records its series. A
+// crm-service that is not deployed has no series at all.
+func (c *crmCounters) sample(r *recorder, w world, minutes float64) {
+	if w.missing["crm-service"] {
+		return
+	}
+	if c.buckets == nil {
+		c.buckets = make([]float64, len(mcpBuckets)+1)
+	}
+	c.ok += crmRequestsPerMinute * minutes
+	c.failed += w.crm5xx * minutes
+	c.authFailures += w.mcpAuthFailures * minutes
+	calls := mcpCallsPerMinute * minutes
+	c.calls += calls
+	c.errors += calls * w.mcpErrorShare
+	took := mcpNormalSeconds
+	if w.mcpCallSeconds > 0 {
+		took = w.mcpCallSeconds
+	}
+	for i, le := range mcpBuckets {
+		if took <= le {
+			c.buckets[i] += calls
+		}
+	}
+	c.buckets[len(mcpBuckets)] += calls
+
+	const tool = `tool="run_diagnostics"`
+	r.set(`hotline_crm_http_responses_total{code="2xx",listener="api"}`, c.ok)
+	r.set(`hotline_crm_http_responses_total{code="5xx",listener="api"}`, c.failed)
+	r.set(`hotline_crm_mcp_auth_failures_total`, c.authFailures)
+	r.set(`hotline_crm_mcp_calls_total{outcome="confirmed",`+tool+`}`, c.calls-c.errors)
+	r.set(`hotline_crm_mcp_calls_total{outcome="error",`+tool+`}`, c.errors)
+	for i, le := range mcpBuckets {
+		r.set(fmt.Sprintf(`hotline_crm_mcp_call_duration_seconds_bucket{le="%g",%s}`, le, tool), c.buckets[i])
+	}
+	r.set(`hotline_crm_mcp_call_duration_seconds_bucket{le="+Inf",`+tool+`}`, c.buckets[len(mcpBuckets)])
+	r.set(`hotline_crm_mcp_call_duration_seconds_count{`+tool+`}`, c.calls)
+	pending := casesPendingNormal
+	if w.casesPending > 0 {
+		pending = w.casesPending
+	}
+	r.set(`hotline_crm_cases_pending`, pending)
+	valid := 1.0
+	if w.auditChainBroken {
+		valid = 0
+	}
+	r.set(`hotline_crm_audit_chain_valid`, valid)
+}
 
 // recorder samples metrics once per step, the way Prometheus scrapes them.
 type recorder struct {
@@ -128,6 +202,7 @@ func record(t *testing.T, p played, from time.Time, length, step time.Duration, 
 	reg.MustRegister(kpiservice.NewCollector(live))
 	r := &recorder{series: map[string][]float64{}}
 	var valid, invalid, ok, failed, limited float64
+	var crm crmCounters
 	next := 0
 	for next < len(p.events) && p.times[next].Before(from) {
 		live.Add(p.events[next])
@@ -172,6 +247,7 @@ func record(t *testing.T, p played, from time.Time, length, step time.Duration, 
 		r.set(`hotline_wallboard_logins_total{result="rate_limited"}`, limited)
 		r.set(`hotline_gateway_pending_events`, w.backlog)
 		r.set(`hotline_kpi_pending_events`, 0)
+		crm.sample(r, w, minutes)
 		r.steps++
 	}
 	return r

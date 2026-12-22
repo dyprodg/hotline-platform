@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	dto "github.com/prometheus/client_model/go"
 	"gopkg.in/yaml.v3"
 
 	"github.com/dyprodg/hotline-platform/internal/app/crm"
@@ -204,6 +205,12 @@ func exportedMetrics(t *testing.T) map[string]bool {
 		}
 		for _, f := range families {
 			known[f.GetName()] = true
+			// A histogram is scraped as these series.
+			if f.GetType() == dto.MetricType_HISTOGRAM {
+				for _, s := range []string{"_bucket", "_count", "_sum"} {
+					known[f.GetName()+s] = true
+				}
+			}
 		}
 	}
 	return known
@@ -250,6 +257,20 @@ func incidents() []incident {
 		synthetic("wallboard-api gone", 9*time.Minute, "HotlineTargetMissing", func(w *world) { w.missing["wallboard-api"] = true }),
 		synthetic("wallboard 5xx", 10*time.Minute, "HotlineWallboardErrors", func(w *world) { w.requests5xx = 10 }),
 		synthetic("password guessing", 5*time.Minute, "HotlineLoginRateLimited", func(w *world) { w.rateLimited = 10 }),
+
+		// crm-service. It is optional: where it is switched off (the demo
+		// server, crmService.enabled: false) nothing may fire.
+		{
+			name: "crm-service off", scenario: "normal-week", from: wednesday, length: 3 * time.Hour,
+			plant: func(w *world) { w.missing["crm-service"] = true },
+		},
+		synthetic("crm-service down", 4*time.Minute, "HotlineTargetDown", func(w *world) { w.down["crm-service"] = true }),
+		synthetic("crm 5xx", 10*time.Minute, "HotlineCRMErrors", func(w *world) { w.crm5xx = 10 }),
+		synthetic("mcp token probing", 5*time.Minute, "HotlineMCPAuthFailures", func(w *world) { w.mcpAuthFailures = 10 }),
+		synthetic("mcp tool errors", 10*time.Minute, "HotlineMCPToolErrors", func(w *world) { w.mcpErrorShare = 0.3 }),
+		synthetic("slow mcp tools", 10*time.Minute, "HotlineMCPSlowToolCalls", func(w *world) { w.mcpCallSeconds = 0.9 }),
+		synthetic("level-2 backlog", 35*time.Minute, "HotlineL2QueueBacklog", func(w *world) { w.casesPending = 25 }),
+		synthetic("audit chain broken", 3*time.Minute, "HotlineAuditChainBroken", func(w *world) { w.auditChainBroken = true }),
 	}
 }
 

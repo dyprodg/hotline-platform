@@ -106,10 +106,10 @@ for the owner.
 
 | Item | Status | How it is tested |
 | --- | --- | --- |
-| Prometheus manifests (pinned by digest, ClusterIP only, namespaced Role, ingress-only policy, 384Mi cap) | ⬜ open | kubeconform; `promtool check config`; k3d hook requires every target `up` |
-| CRM, level-2 and MCP alert rules | ⬜ open | `TestAlertsFireOnPlantedIncidents` with new planted incidents; `TestRulesUseRealMetrics` against `crm.New` |
-| `/api/v1/monitoring/status`: reduced summary, fixed upstream paths, 2 s timeout, 10 s cache | ⬜ open | `monitoring_test.go` against a fake Prometheus: timeout, cache, no passthrough |
-| Prometheus on the server | ⬜ owner decision | `deploy/orion/monitoring.sh` and the Argo CD application, tested in k3d only |
+| Prometheus manifests (pinned by digest, ClusterIP only, namespaced Role, ingress-only policy, 384Mi cap) | 🔨 PR open | `TestInClusterPrometheusIsLocked`; `TestRulesShippedToTheInClusterPrometheus` (ConfigMap = `deploy/monitoring/`, checksum); `TestRulesLoadInTheInClusterPrometheus` (`promtool check config`, 30 s and 5 s); kubeconform; k3d hook `checks-monitoring.sh` requires every target `up`, both rule groups loaded and port 9090 closed to other pods |
+| CRM, level-2 and MCP alert rules | 🔨 PR open | `TestAlertsFireOnPlantedIncidents`: 7 new planted incidents, including "crm-service off fires nothing"; `TestRulesUseRealMetrics` against `crm.New` |
+| `/api/v1/monitoring/status`: reduced summary, fixed upstream paths, 2 s timeout, 10 s cache | 🔨 PR open | `monitoring_test.go` (`-race`) against a fake Prometheus: timeout, 5xx, bad JSON, redirect, cache, concurrent requests, no passthrough; k3d hook requires the targets in the summary |
+| Prometheus on the server | ⬜ owner decision | `deploy/orion/monitoring.sh` (`TestMonitoringShRendersTheManifests`) and `deploy/orion/argocd-monitoring.yaml`, tested in k3d only; nothing applied on the server |
 
 ## Stage 9: Live traffic flow and operations workspace UI (worktree C)
 
