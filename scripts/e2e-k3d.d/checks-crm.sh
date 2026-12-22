@@ -82,6 +82,6 @@ curl -fsS http://127.0.0.1:18091/healthz >/dev/null
 metrics=$(curl -fsS http://127.0.0.1:18091/metrics)
 grep -q '^hotline_crm_audit_chain_valid 1$' <<<"$metrics"
 curl -fsS "$crm_api/customers?limit=50" | jq -e '.items | length == 20' >/dev/null
-curl -fsS http://127.0.0.1:18080/api/v1/snapshot | jq -e ".events == $expected" >/dev/null
+curl -fsS http://127.0.0.1:18080/api/v1/snapshot | jq -e --arg want "$expected" '(.events | tostring) == $want' >/dev/null
 kill "$CRM_PF_PID" 2>/dev/null || true
 echo "crm-service healthy after the restart; the platform kept its figures"
