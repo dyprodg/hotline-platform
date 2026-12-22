@@ -1,8 +1,10 @@
 // Package telco is the CRM domain of the fictional Swiss telco HelvetiaTel
-// AG (docs/adr/0008-telco-crm-mcp.md): catalog and Kombi pricing, a
-// deterministic seed of synthetic customers, CPE diagnostics and remote
-// actions, the RBAC policy with its decision trace, the level-2 queue, and
-// a hash-chained journal the state is folded from.
+// AG (docs/adr/0008-telco-crm-mcp.md): an editable catalog with Kombi
+// pricing, a deterministic seed of synthetic customers, CPE diagnostics and
+// remote actions, the RBAC policy with its decision trace, the level-2
+// queue, dashboard accounts, onboarding and master data, the contract
+// lifecycle from notice to final invoice, billing with dunning, and a
+// hash-chained journal the state is folded from.
 //
 // The Engine is the transactional store. Every change goes the same way:
 // lock, validate against the current state, evaluate the policy, append one
@@ -12,6 +14,7 @@
 package telco
 
 import (
+	"bytes"
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
@@ -90,6 +93,9 @@ type Engine struct {
 	hub    *Hub
 	obs    Observer
 	broken string // why writes are refused, empty when healthy
+	// out is what the last applied journal line terminated: contracts,
+	// devices and final invoices. Lock held.
+	out lifecycleOut
 }
 
 // New folds the journal onto the seed. A journal whose chain does not
@@ -221,6 +227,9 @@ type policyPayload struct {
 type resetPayload struct {
 	meta
 	PreviousHead string `json:"previous_head"`
+	// Users carries the accounts over a reset: the demo data starts again,
+	// the logins stay.
+	Users []*User `json:"users,omitempty"`
 }
 
 // clean strips control characters and bounds free text before it is
@@ -290,6 +299,7 @@ func (e *Engine) PublishMCPCall(c Caller, failed bool) {
 // shared, during New).
 func (e *Engine) apply(en api.AuditEntry) error {
 	st := e.st
+	e.out = lifecycleOut{}
 	switch en.Kind {
 	case api.EventIdentityVerified:
 		var p verifyPayload
@@ -397,11 +407,206 @@ func (e *Engine) apply(en api.AuditEntry) error {
 			a.Suspended = *p.Patch.Suspended
 		}
 	case api.EventDemoReset:
+		var p resetPayload
+		if err := json.Unmarshal(en.Payload, &p); err != nil {
+			return err
+		}
 		e.st = Seed()
+		if p.Users != nil {
+			e.st.Users = p.Users
+		}
+	default:
+		return e.applyV3(en)
+	}
+	return nil
+}
+
+// applyV3 applies the journal kinds of v3: accounts, the catalog, master
+// data, the contract lifecycle and billing.
+func (e *Engine) applyV3(en api.AuditEntry) error {
+	st := e.st
+	read := func(v any) error { return json.Unmarshal(en.Payload, v) }
+	switch en.Kind {
+	case api.EventUserCreated:
+		var p userPayload
+		if err := read(&p); err != nil || p.User == nil || st.user(p.User.Username) != nil {
+			return fmt.Errorf("bad user payload")
+		}
+		st.Users = append(st.Users, p.User)
+	case api.EventUserUpdated:
+		var p userPatchPayload
+		if err := read(&p); err != nil {
+			return err
+		}
+		u := st.user(p.Username)
+		if u == nil {
+			return fmt.Errorf("unknown user")
+		}
+		applyUserPatch(u, p.Patch, en.TS)
+	case api.EventUserPasswordReset:
+		var p userPasswordPayload
+		if err := read(&p); err != nil {
+			return err
+		}
+		u := st.user(p.Username)
+		if u == nil {
+			return fmt.Errorf("unknown user")
+		}
+		u.PasswordHash, u.HasPassword, u.UpdatedAt = p.PasswordHash, p.PasswordHash != "", en.TS
+	case api.EventUserDeleted:
+		var p userDeletePayload
+		if err := read(&p); err != nil {
+			return err
+		}
+		i := slices.IndexFunc(st.Users, func(u *User) bool { return u.Username == p.Username })
+		if i < 0 {
+			return fmt.Errorf("unknown user")
+		}
+		st.Users = slices.Delete(st.Users, i, i+1)
+	case api.EventProductSaved:
+		var p productPayload
+		if err := read(&p); err != nil || p.Product.Code == "" {
+			return fmt.Errorf("bad product payload")
+		}
+		applyProduct(st, p.Product)
+	case api.EventProductArchived:
+		var p productArchivePayload
+		if err := read(&p); err != nil {
+			return err
+		}
+		i := slices.IndexFunc(st.CatalogProducts, func(q Product) bool { return q.Code == p.Code })
+		if i < 0 {
+			return fmt.Errorf("unknown product")
+		}
+		st.CatalogProducts[i].Active = false
+	case api.EventBundleSaved:
+		var p bundlePayload
+		if err := read(&p); err != nil {
+			return err
+		}
+		i := slices.IndexFunc(st.CatalogBundles, func(b Bundle) bool { return b.Code == p.Bundle.Code })
+		if i < 0 {
+			return fmt.Errorf("unknown bundle")
+		}
+		st.CatalogBundles[i] = p.Bundle
+	case api.EventRetentionSaved:
+		var p retentionPayload
+		if err := read(&p); err != nil || p.Offer.Code == "" {
+			return fmt.Errorf("bad retention payload")
+		}
+		applyRetentionOffer(st, p)
+	case api.EventPriceAnnounced:
+		var p announcePayload
+		if err := read(&p); err != nil || p.Announcement.ProductCode == "" {
+			return fmt.Errorf("bad announcement payload")
+		}
+		applyAnnouncement(st, p.Announcement)
+	case api.EventCustomerCreated:
+		var p customerCreatePayload
+		if err := read(&p); err != nil || p.CustomerID == "" || st.customer(p.CustomerID) != nil {
+			return fmt.Errorf("bad customer payload")
+		}
+		provisionCustomer(st, p.CustomerID, p.Request, en.TS)
+	case api.EventCustomerUpdated:
+		var p customerUpdatePayload
+		if err := read(&p); err != nil {
+			return err
+		}
+		c := st.customer(p.CustomerID)
+		if c == nil {
+			return fmt.Errorf("unknown customer")
+		}
+		applyCustomerPatch(c, p.Patch)
+	case api.EventCancellationScheduled:
+		var p cancelPayload
+		if err := read(&p); err != nil {
+			return err
+		}
+		k := st.contractOf(p.CustomerID, p.ContractID)
+		if k == nil {
+			return fmt.Errorf("unknown contract")
+		}
+		applyCancel(k, p, en.TS)
+	case api.EventContractRetained:
+		var p retainPayload
+		if err := read(&p); err != nil {
+			return err
+		}
+		k := st.contractOf(p.CustomerID, p.ContractID)
+		if k == nil {
+			return fmt.Errorf("unknown contract")
+		}
+		applyRetain(st.customer(p.CustomerID), k, p)
+	case api.EventLifecycleAdvanced:
+		var p advancePayload
+		if err := read(&p); err != nil || !validDate(time.DateOnly, p.Date) {
+			return fmt.Errorf("bad lifecycle payload")
+		}
+		applyAdvance(st, p, &e.out)
+	case api.EventInvoiceCreated:
+		var p invoicePayload
+		if err := read(&p); err != nil || p.Invoice == nil {
+			return fmt.Errorf("bad invoice payload")
+		}
+		c := st.customer(p.CustomerID)
+		if c == nil {
+			return fmt.Errorf("unknown customer")
+		}
+		c.Invoices = slices.Insert(c.Invoices, 0, p.Invoice)
+		st.Counters[counterInvoice]++
+	case api.EventInvoiceItemAdded:
+		var p invoiceItemPayload
+		if err := read(&p); err != nil {
+			return err
+		}
+		_, inv := st.invoiceOf(p.CustomerID, p.InvoiceID)
+		if inv == nil {
+			return fmt.Errorf("unknown invoice")
+		}
+		inv.LineItems = append(inv.LineItems, p.Item)
+		recalcInvoice(inv)
+		if inv.AmountRappen == 0 {
+			inv.Status = api.InvoiceCredited
+		}
+	case api.EventInvoicePaid:
+		var p paymentPayload
+		if err := read(&p); err != nil {
+			return err
+		}
+		c, inv := st.invoiceOf(p.CustomerID, p.InvoiceID)
+		if inv == nil {
+			return fmt.Errorf("unknown invoice")
+		}
+		applyPayment(c, inv, p.Method, en.TS)
+	case api.EventInvoiceDunning:
+		var p dunningPayload
+		if err := read(&p); err != nil {
+			return err
+		}
+		c, inv := st.invoiceOf(p.CustomerID, p.InvoiceID)
+		if inv == nil {
+			return fmt.Errorf("unknown invoice")
+		}
+		applyDunning(st, c, inv, p.Status, en.TS, &e.out)
 	default:
 		return fmt.Errorf("unknown journal kind")
 	}
 	return nil
+}
+
+func (s *State) contractOf(customerID, contractID string) *Contract {
+	if c := s.customer(customerID); c != nil {
+		return c.contract(contractID)
+	}
+	return nil
+}
+
+func (s *State) invoiceOf(customerID, invoiceID string) (*Customer, *api.Invoice) {
+	c := s.customer(customerID)
+	if c == nil {
+		return nil, nil
+	}
+	return c, c.invoice(invoiceID)
 }
 
 func (s *State) changeOfCase(caseID string) *Change {
@@ -419,35 +624,19 @@ func applyEffect(st *State, ch *Change, at string) {
 	if c == nil {
 		return
 	}
+	cat := st.catalog()
 	req := ch.Request
 	switch req.Kind {
 	case api.ChangeCredit:
-		left := req.AmountRappen
-		for _, want := range []string{"disputed", "overdue", "open"} {
-			for _, inv := range c.Invoices {
-				if left == 0 || inv.Status != want {
-					continue
-				}
-				take := min(left, inv.AmountRappen)
-				inv.AmountRappen -= take
-				left -= take
-				switch {
-				case inv.AmountRappen == 0:
-					inv.Status = "credited"
-				case inv.Status == "disputed":
-					inv.Status = "open"
-				}
-			}
-		}
-		c.CreditRappen += left
+		applyCredit(c, req.AmountRappen, "Credit "+ch.Draft.ID)
 	case api.ChangePlan:
-		p, _ := ProductByCode(req.Target)
+		p, _ := cat.Product(req.Target)
 		for _, k := range c.Contracts {
-			cur, ok := ProductByCode(k.Code)
-			if k.Status != "active" || !ok || cur.Kind != p.Kind {
+			cur, ok := cat.Product(k.Code)
+			if k.Status != api.ContractStatusActive || !ok || cur.Kind != p.Kind {
 				continue
 			}
-			k.Code, k.Product, k.MonthlyRappen = p.Code, p.Name, p.MonthlyRappen
+			k.Code, k.Product, k.MonthlyRappen = p.Code, p.Name, discounted(p.MonthlyRappen, k.RetentionDiscountPercent)
 			if p.Kind == KindInternet {
 				for _, d := range c.Devices {
 					if d.Kind == "router" && d.Telemetry.ContractMbit != mbit(p.Code) {
@@ -461,13 +650,15 @@ func applyEffect(st *State, ch *Change, at string) {
 			break
 		}
 	case api.ChangeAddOption:
-		p, _ := ProductByCode(req.Target)
-		day := parseTS(at).Format(time.DateOnly)
-		st.Counters[counterContract]++
-		c.Contracts = append(c.Contracts, &Contract{Code: p.Code, Contract: api.Contract{
-			ID: fmt.Sprintf("K-%d", st.Counters[counterContract]), CustomerID: c.ID, Product: p.Name, Kind: string(p.ContractKind),
-			Status: "active", StartDate: day, MinTermEnd: parseTS(at).AddDate(1, 0, -1).Format(time.DateOnly), MonthlyRappen: p.MonthlyRappen,
-		}})
+		p, _ := cat.Product(req.Target)
+		start := parseTS(at)
+		k := &Contract{Contract: api.Contract{
+			ID: st.nextContractID(), CustomerID: c.ID, Product: p.Name, Kind: string(p.ContractKind),
+			Status: api.ContractStatusActive, StartDate: start.Format(time.DateOnly),
+			MinTermEnd:    start.AddDate(0, p.MinTermMonths, -1).Format(time.DateOnly),
+			MonthlyRappen: p.MonthlyRappen, Code: p.Code, NoticeDays: p.NoticeDays,
+		}}
+		c.Contracts = append(c.Contracts, k)
 		var dev *Device
 		switch p.Kind {
 		case KindMobile:
@@ -479,9 +670,8 @@ func applyEffect(st *State, ch *Change, at string) {
 		case KindInternet, KindLandline, KindAddOn, KindHardware:
 		}
 		if dev != nil {
-			st.Counters[counterDevice]++
-			dev.ID = fmt.Sprintf("D-%d", st.Counters[counterDevice])
-			dev.CustomerID, dev.Status, dev.LastSeen, dev.Faults = c.ID, "online", at, []string{}
+			dev.ID = st.nextDeviceID()
+			dev.CustomerID, dev.Status, dev.LastSeen, dev.Faults, dev.ContractID = c.ID, api.DeviceStatusOnline, at, []string{}, k.ID
 			c.Devices = append(c.Devices, dev)
 		}
 		if p.Code == ProductRoamingEurope {
@@ -492,14 +682,18 @@ func applyEffect(st *State, ch *Change, at string) {
 	case api.ChangeSIMSwap:
 		for _, d := range c.Devices {
 			if d.Kind == "sim" && (req.Target == "" || req.Target == d.ID) {
-				d.Model, d.Firmware, d.Status, d.LastSeen = "eSIM 5G", "ICCID …"+strings.TrimPrefix(ch.Draft.ID, "CHG-"), "online", at
+				d.Model, d.Firmware, d.Status, d.LastSeen = "eSIM 5G", "ICCID …"+strings.TrimPrefix(ch.Draft.ID, "CHG-"), api.DeviceStatusOnline, at
 				break
 			}
 		}
 	case api.ChangeCancellation:
+		// Level 2 approved: the contracts are under notice ("ending") and the
+		// lifecycle ticker ends them at the ordinary effective date.
 		for _, k := range c.Contracts {
-			if k.Status == "active" && (req.Target == "" || req.Target == k.ID) {
-				k.Status = "ending"
+			if k.Status == api.ContractStatusActive && (req.Target == "" || req.Target == k.ID) {
+				t := calculateCancellation(k, api.CancelOrdinary, st.LifecycleDate)
+				k.Status, k.EffectiveDate = api.ContractStatusEnding, t.Effective
+				k.CancelledBy, k.CancelledAt, k.CancellationReason = api.CancelledByCustomer, at, req.Reason
 			}
 		}
 	case api.ChangeOpticalDispatch:
@@ -582,7 +776,14 @@ func (e *Engine) Overview(c Caller, customerID, verificationID string) (api.Cust
 	if !e.verified(c, a, cu.ID, verificationID, now) {
 		return api.CustomerOverview{}, errVerification
 	}
-	ov := api.CustomerOverview{Customer: cu.Customer, Bundle: cu.bundle(),
+	ov := e.overviewOf(cu)
+	e.publish(now, api.EventCustomerViewed, c, cu.ID, "", edgeFor(c), false)
+	return ov, nil
+}
+
+// overviewOf builds the 360° view of a customer. Lock held.
+func (e *Engine) overviewOf(cu *Customer) api.CustomerOverview {
+	ov := api.CustomerOverview{Customer: customerView(cu), Bundle: cu.bundle(e.st.catalog()),
 		Contracts: []api.Contract{}, Devices: []api.Device{}, OpenCases: []api.SecondLevelCase{}, Invoices: []api.Invoice{}}
 	for _, k := range cu.Contracts {
 		ov.Contracts = append(ov.Contracts, k.Contract)
@@ -598,8 +799,7 @@ func (e *Engine) Overview(c Caller, customerID, verificationID string) (api.Cust
 	for _, inv := range cu.Invoices[:min(overviewInvoiceLimit, len(cu.Invoices))] {
 		ov.Invoices = append(ov.Invoices, *inv)
 	}
-	e.publish(now, api.EventCustomerViewed, c, cu.ID, "", edgeFor(c), false)
-	return ov, nil
+	return ov
 }
 
 // Invoices lists a customer's invoices, newest first.
@@ -793,11 +993,12 @@ func (e *Engine) Quote(c Caller, req api.QuoteRequest, verificationID string) (a
 	if len(req.Options) > 10 {
 		return api.QuoteResult{}, errf(api.ErrBadRequest, "at most 10 options")
 	}
-	codes, err := QuoteCodes(cu.activeCodes(), req.Bundle, req.Options)
+	cat := e.st.catalog()
+	codes, err := cat.QuoteCodes(cu.activeCodes(), req.Bundle, req.Options)
 	if err != nil {
 		return api.QuoteResult{}, err
 	}
-	p, err := Price(codes)
+	p, err := cat.Price(codes)
 	if err != nil {
 		return api.QuoteResult{}, err
 	}
@@ -813,7 +1014,7 @@ func (e *Engine) Quote(c Caller, req api.QuoteRequest, verificationID string) (a
 // --- changes --------------------------------------------------------------
 
 // validateChange checks the request's shape against the customer.
-func validateChange(cu *Customer, req *api.ChangeRequest) (monthly int64, err error) {
+func validateChange(cat Catalog, cu *Customer, req *api.ChangeRequest) (monthly int64, err error) {
 	if !slices.Contains(api.ChangeKinds, req.Kind) {
 		return 0, errf(api.ErrBadRequest, "unknown change kind")
 	}
@@ -828,14 +1029,17 @@ func validateChange(cu *Customer, req *api.ChangeRequest) (monthly int64, err er
 			return 0, errf(api.ErrBadRequest, "a credit needs amount_rappen above 0")
 		}
 	case api.ChangePlan:
-		p, ok := ProductByCode(req.Target)
+		p, ok := cat.Product(req.Target)
 		if !ok || (p.Kind != KindMobile && p.Kind != KindInternet && p.Kind != KindTV) {
 			return 0, errf(api.ErrBadRequest, "plan_change needs a mobile, internet or TV product code as target")
+		}
+		if !p.Active {
+			return 0, errf(api.ErrBadRequest, "this product is no longer sold")
 		}
 		req.Target = p.Code
 		cur := ""
 		for _, k := range cu.Contracts {
-			if cp, ok := ProductByCode(k.Code); ok && k.Status == "active" && cp.Kind == p.Kind {
+			if cp, ok := cat.Product(k.Code); ok && k.Status == "active" && cp.Kind == p.Kind {
 				cur = k.Code
 				break
 			}
@@ -848,19 +1052,19 @@ func validateChange(cu *Customer, req *api.ChangeRequest) (monthly int64, err er
 		}
 		return p.MonthlyRappen, nil
 	case api.ChangeAddOption:
-		p, ok := ProductByCode(req.Target)
+		p, ok := cat.Product(req.Target)
 		if !ok || p.Kind == KindHardware {
 			return 0, errf(api.ErrBadRequest, "add_option needs a product code as target")
 		}
 		req.Target = p.Code
-		if _, err := QuoteCodes(cu.activeCodes(), "", []string{p.Code}); err != nil {
+		if _, err := cat.QuoteCodes(cu.activeCodes(), "", []string{p.Code}); err != nil {
 			return 0, err
 		}
 		if (p.Kind == KindAddOn || p.Kind == KindLandline) && slices.Contains(cu.activeCodes(), p.Code) {
 			return 0, errf(api.ErrConflict, "the customer already has this option")
 		}
 		if p.Kind == KindInternet || (p.Kind == KindTV && slices.ContainsFunc(cu.activeCodes(), func(c string) bool {
-			q, _ := ProductByCode(c)
+			q, _ := cat.Product(c)
 			return q.Kind == KindTV
 		})) {
 			return 0, errf(api.ErrBadRequest, "the customer already has this kind of subscription; use plan_change")
@@ -890,7 +1094,7 @@ func validateChange(cu *Customer, req *api.ChangeRequest) (monthly int64, err er
 	return 0, nil
 }
 
-func changeSummary(cu *Customer, req api.ChangeRequest) string {
+func changeSummary(cat Catalog, cu *Customer, req api.ChangeRequest) string {
 	switch req.Kind {
 	case api.ChangeCredit:
 		s := "Credit of " + CHF(req.AmountRappen) + " for " + cu.Name
@@ -899,14 +1103,14 @@ func changeSummary(cu *Customer, req api.ChangeRequest) string {
 		}
 		return s
 	case api.ChangePlan:
-		p, _ := ProductByCode(req.Target)
+		p, _ := cat.Product(req.Target)
 		s := "Change to " + p.Name + " at " + CHF(p.MonthlyRappen) + " a month"
 		if req.AmountRappen > 0 {
 			s += " with a retention discount of " + CHF(req.AmountRappen) + " a month"
 		}
 		return s + "."
 	case api.ChangeAddOption:
-		p, _ := ProductByCode(req.Target)
+		p, _ := cat.Product(req.Target)
 		return "Add " + p.Name + " at " + CHF(p.MonthlyRappen) + " a month."
 	case api.ChangeSIMSwap:
 		return "Replacement eSIM for " + cu.Name + "; the old SIM is blocked."
@@ -937,7 +1141,8 @@ func (e *Engine) RequestChange(c Caller, req api.ChangeRequest, escalate bool) (
 		return api.ChangeDraft{}, err
 	}
 	req.CustomerID = cu.ID
-	monthly, err := validateChange(cu, &req)
+	cat := e.st.catalog()
+	monthly, err := validateChange(cat, cu, &req)
 	if err != nil {
 		return api.ChangeDraft{}, err
 	}
@@ -951,7 +1156,7 @@ func (e *Engine) RequestChange(c Caller, req api.ChangeRequest, escalate bool) (
 	}
 	req.VerificationID = "" // never journal a capability
 	draft.ID = fmt.Sprintf("CHG-%06d", e.st.Counters[counterChange]+1)
-	base := changeSummary(cu, req)
+	base := changeSummary(cat, cu, req)
 	ch := &Change{Request: req, Actor: a.ID}
 	p := changePayload{meta: metaOf(c), Change: ch}
 	kind := api.EventChangeDrafted
@@ -1176,11 +1381,54 @@ func (e *Engine) PatchPolicy(c Caller, agentID string, p api.AgentPolicyPatch) (
 // Audit lists journal entries after a seq.
 func (e *Engine) Audit(after int64, limit int) api.Page[api.AuditEntry] {
 	items, more := e.j.Entries(after, limit)
+	for i := range items {
+		items[i].Payload = redactSecrets(items[i].Payload)
+	}
 	page := api.Page[api.AuditEntry]{Items: items}
 	if more && len(items) > 0 {
 		page.Next = fmt.Sprint(items[len(items)-1].Seq)
 	}
 	return page
+}
+
+// redacted replaces a password hash wherever the journal is shown.
+const redacted = "[redacted]"
+
+// redactSecrets blanks every password_hash of a journal payload. The
+// journal needs the hashes to rebuild the accounts; no API answer may carry
+// them. The entry's hash still covers the original payload, so only the
+// server can verify such an entry (GET /v1/audit/verify).
+func redactSecrets(payload json.RawMessage) json.RawMessage {
+	if !bytes.Contains(payload, []byte(`"password_hash"`)) {
+		return payload
+	}
+	var v any
+	if err := json.Unmarshal(payload, &v); err != nil {
+		return json.RawMessage(`{"redacted":true}`)
+	}
+	var walk func(any)
+	walk = func(n any) {
+		switch t := n.(type) {
+		case map[string]any:
+			for k, child := range t {
+				if k == "password_hash" {
+					t[k] = redacted
+					continue
+				}
+				walk(child)
+			}
+		case []any:
+			for _, child := range t {
+				walk(child)
+			}
+		}
+	}
+	walk(v)
+	b, err := json.Marshal(v)
+	if err != nil {
+		return json.RawMessage(`{"redacted":true}`)
+	}
+	return b
 }
 
 // VerifyAudit checks the chain and records the result.
@@ -1210,11 +1458,17 @@ func (e *Engine) Reset(c Caller) (api.AuditEntry, error) {
 		return api.AuditEntry{}, errf(api.ErrForbidden, "only a supervisor may reset the demo")
 	}
 	_, head := e.j.Head()
-	en, err := e.j.Restart(now, c.Agent, api.EventDemoReset, resetPayload{meta: metaOf(c), PreviousHead: head})
+	// The accounts survive a reset: it puts the demo data back, not the logins.
+	users := e.st.clone().Users
+	en, err := e.j.Restart(now, c.Agent, api.EventDemoReset, resetPayload{meta: metaOf(c), PreviousHead: head, Users: users})
 	if err != nil {
 		return api.AuditEntry{}, errf(api.ErrUnavailable, "the audit journal cannot be written")
 	}
 	e.st = Seed()
+	if users != nil {
+		e.st.Users = users
+	}
+	en.Payload = redactSecrets(en.Payload)
 	e.broken = ""
 	e.obs.Appended()
 	e.obs.ChainValid(true)

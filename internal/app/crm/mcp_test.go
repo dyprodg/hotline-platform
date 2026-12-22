@@ -363,3 +363,95 @@ func golden(t *testing.T, path string, got []byte) {
 		t.Errorf("%s differs from the golden file; run with -update after checking the change", path)
 	}
 }
+
+// The five tools of v3 through the wire: the catalog and the coverage check
+// need no customer, the timeline and both lifecycle tools a verification.
+func TestMCPToolsOfV3(t *testing.T) {
+	f := newMCP(t)
+	r := f.tool(f.l1, api.ToolListCatalog, map[string]any{})
+	if r.IsError || len(r.StructuredContent["products"].([]any)) != 15 || len(r.StructuredContent["retention_offers"].([]any)) != 4 ||
+		len(r.Content[0].Text) > 2200 {
+		t.Errorf("catalog: %d characters, %+v", len(r.Content[0].Text), r.StructuredContent)
+	}
+	r = f.tool(f.l1, api.ToolListCatalog, map[string]any{"kind": "internet"})
+	if got := r.StructuredContent["products"].([]any); len(got) != 3 || len(r.Content[0].Text) > 1500 {
+		t.Errorf("internet products: %+v", got)
+	}
+	if got := f.tool(f.l1, api.ToolListCatalog, map[string]any{"kind": "hardware"}).StructuredContent["products"].([]any); len(got) != 5 {
+		t.Errorf("hardware: %+v", got)
+	}
+	if a := f.rpc(f.l1, "tools/call", map[string]any{"name": api.ToolListCatalog, "arguments": map[string]any{"kind": "satellite"}}); a.Error == nil {
+		t.Error("the kind enum is not enforced")
+	}
+	r = f.tool(f.l1, api.ToolCheckFiberAvailability, map[string]any{"postal_code": "7000"})
+	if r.IsError || r.StructuredContent["recommended_product"] != telco.Product5GHome || r.StructuredContent["fiber_1g"] != false ||
+		!strings.Contains(r.Content[0].Text, "Chur") {
+		t.Errorf("coverage: %+v", r)
+	}
+	if r = f.tool(f.l1, api.ToolCheckFiberAvailability, map[string]any{"postal_code": "70"}); !r.IsError {
+		t.Errorf("a bad postcode is an input error: %+v", r)
+	}
+
+	// Petra's fibre is under notice. Unverified, nothing is told or done.
+	const c = "C-1023"
+	fiber := telco.Seed().Customers[22].Contracts[0].ID
+	tv := telco.Seed().Customers[22].Contracts[1].ID
+	for tool, args := range map[string]map[string]any{
+		api.ToolGetCustomerTimeline:  {"customer_id": c, "verification_id": "VER-guess"},
+		api.ToolScheduleCancellation: {"customer_id": c, "contract_id": tv, "mode": "ordinary", "reason": "x", "verification_id": "VER-guess"},
+		api.ToolApplyRetentionOffer:  {"customer_id": c, "contract_id": fiber, "offer_code": "ret_loyalty_50chf", "reason": "x", "verification_id": "VER-guess"},
+	} {
+		if r = f.tool(f.l1, tool, args); r.IsError || r.StructuredContent["outcome"] != string(api.OutcomeVerificationRequired) {
+			t.Errorf("%s unverified: %+v", tool, r)
+		}
+	}
+	r = f.tool(f.l1, api.ToolVerifyCustomerIdentity, map[string]any{"customer_id": c, "postal_code": "8400", "birth_date": "1986-01-09"})
+	ver, _ := r.StructuredContent["verification_id"].(string)
+	if ver == "" {
+		t.Fatalf("verify: %+v", r)
+	}
+	r = f.tool(f.l1, api.ToolGetCustomerTimeline, map[string]any{"customer_id": c, "verification_id": ver, "limit": 3})
+	events, _ := r.StructuredContent["events"].([]any)
+	if r.IsError || len(events) != 3 || events[0].(map[string]any)["kind"] != string(api.EventIdentityVerified) || len(r.Content[0].Text) > 1500 {
+		t.Errorf("timeline: %+v", r)
+	}
+	// The level-1 voice AI has no discount: 20 % is denied with the trace, a
+	// loyalty credit is its to give.
+	r = f.tool(f.l1, api.ToolApplyRetentionOffer, map[string]any{"customer_id": c, "contract_id": fiber, "offer_code": "ret_20_12m",
+		"reason": "competitor offer", "verification_id": ver})
+	if r.IsError || r.StructuredContent["outcome"] != string(api.OutcomeDenied) || r.StructuredContent["trace"] == nil || r.StructuredContent["status"] != api.ContractStatusPendingCancellation {
+		t.Errorf("20 %% by level 1: %+v", r)
+	}
+	r = f.tool(f.l1, api.ToolApplyRetentionOffer, map[string]any{"customer_id": c, "contract_id": fiber, "offer_code": "ret_loyalty_50chf",
+		"reason": "stays for the credit", "verification_id": ver})
+	if r.IsError || r.StructuredContent["outcome"] != string(api.OutcomeOK) || r.StructuredContent["status"] != api.ContractStatusActive ||
+		r.StructuredContent["retention_offer_code"] != "ret_loyalty_50chf" {
+		t.Errorf("loyalty credit by level 1: %+v", r)
+	}
+	r = f.tool(f.l1, api.ToolApplyRetentionOffer, map[string]any{"customer_id": c, "contract_id": fiber, "offer_code": "ret_loyalty_50chf",
+		"reason": "again", "verification_id": ver})
+	if !r.IsError {
+		t.Errorf("retaining an active contract is a conflict: %+v", r)
+	}
+	// Notice on TV Basic: past its minimum term, so 60 days to the month's end.
+	r = f.tool(f.l1, api.ToolScheduleCancellation, map[string]any{"customer_id": c, "contract_id": tv, "mode": "ordinary",
+		"reason": "watches less TV", "verification_id": ver})
+	if r.IsError || r.StructuredContent["outcome"] != string(api.OutcomeOK) || r.StructuredContent["effective_date"] != "2027-02-28" ||
+		r.StructuredContent["early_termination_fee_rappen"] != float64(0) || !strings.Contains(r.Content[0].Text, "2027-02-28") {
+		t.Errorf("cancellation: %+v", r)
+	}
+	// The provider's modes are not the voice agent's to use.
+	if a := f.rpc(f.l2, "tools/call", map[string]any{"name": api.ToolScheduleCancellation, "arguments": map[string]any{
+		"customer_id": c, "contract_id": tv, "mode": "provider_fraud", "reason": "x", "verification_id": ver}}); a.Error == nil || a.Error.Code != api.RPCInvalidParams {
+		t.Errorf("provider mode over MCP: %+v", a)
+	}
+	if got := testutil.ToFloat64(f.s.metrics.MCPCalls.WithLabelValues(api.ToolApplyRetentionOffer, string(api.OutcomeDenied))); got != 1 {
+		t.Errorf("denied retention counted %v", got)
+	}
+	// The invoice tool keeps its v2 shape: the head of each invoice only.
+	r = f.tool(f.l1, api.ToolListInvoices, map[string]any{"customer_id": c, "verification_id": ver, "limit": 1})
+	inv := r.StructuredContent["invoices"].([]any)[0].(map[string]any)
+	if len(inv) != 6 || inv["line_items"] != nil || inv["amount_rappen"] != float64(5900+1500+2900-2500-5000) {
+		t.Errorf("invoice over MCP: %+v", inv)
+	}
+}

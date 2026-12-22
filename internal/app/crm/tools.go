@@ -41,6 +41,9 @@ type toolArgs struct {
 	CaseID         string `json:"case_id"`
 	Decision       string `json:"decision"`
 	Limit          int    `json:"limit"`
+	ContractID     string `json:"contract_id"`
+	Mode           string `json:"mode"`
+	OfferCode      string `json:"offer_code"`
 }
 
 // toolResult is what a tool answers: one sentence the voice agent can say,
@@ -67,6 +70,7 @@ var (
 	pVerification = prop{"verification_id", "string", "The verification_id returned by verify_customer_identity in this call.", nil}
 	pDevice       = prop{"device_id", "string", "Device id from get_customer_overview, for example D-3001.", nil}
 	pReason       = prop{"reason", "string", "Short reason in the caller's words.", nil}
+	pContract     = prop{"contract_id", "string", "Contract id from get_customer_overview, for example K-2001.", nil}
 	kinds         = func() []string {
 		out := make([]string, len(api.ChangeKinds))
 		for i, k := range api.ChangeKinds {
@@ -142,7 +146,33 @@ var toolList = []*tool{
 	{Name: api.ToolGetMyPolicy, Title: "My limits",
 		Description: "What this agent may do: credit and discount limits, allowed changes, whether it may decide cases.",
 		run:         runMyPolicy},
+	{Name: api.ToolListCatalog, Title: "List catalog",
+		Description: "Products on sale with monthly prices, the Kombi bundles and the retention offers. Needs no customer.",
+		Props:       []prop{{"kind", "string", "Only products of this kind; all lists every subscription and option, hardware the devices. Default all.", catalogKinds}},
+		run:         runListCatalog},
+	{Name: api.ToolCheckFiberAvailability, Title: "Check fibre availability",
+		Description: "Which internet products reach a Swiss postcode: Fiber 10G, Fiber 1G or 5G Home only, with the recommended product. Use before selling internet or when a customer moves.",
+		Props:       []prop{{"postal_code", "string", "Swiss postcode of the address, four digits.", nil}},
+		Required:    []string{"postal_code"}, run: runCoverage},
+	{Name: api.ToolGetCustomerTimeline, Title: "Customer timeline",
+		Description: "The latest events of a verified customer, newest first: changes, cases, cancellations, payments and dunning.",
+		Props:       []prop{pCustomer, pVerification, {"limit", "integer", "How many events, 1 to 10. Default 5.", nil}},
+		Required:    []string{"customer_id", "verification_id"}, run: runTimeline},
+	{Name: api.ToolScheduleCancellation, Title: "Schedule cancellation",
+		Description: "Put one contract of a verified customer under notice. ordinary ends at the end of the minimum term and notice period without a fee; extraordinary ends in 14 days and may cost an early termination fee. Returns the effective date and the fee to tell the caller. Nothing ends yet: apply_retention_offer can take it back.",
+		Props: []prop{pCustomer, pContract, {"mode", "string", "How the customer cancels.", []string{api.CancelOrdinary, api.CancelExtraordinary}},
+			pReason, pVerification},
+		Required: []string{"customer_id", "contract_id", "mode", "reason", "verification_id"}, Destructive: true, run: runScheduleCancellation},
+	{Name: api.ToolApplyRetentionOffer, Title: "Apply retention offer",
+		Description: "Keep a customer who gave notice: the contract under notice is active again with a retention offer from list_catalog. The voice agent may only apply offers within its discount limit.",
+		Props: []prop{pCustomer, pContract, {"offer_code", "string", "Code of the retention offer, for example ret_15_6m.", nil},
+			pReason, pVerification},
+		Required: []string{"customer_id", "contract_id", "offer_code", "reason", "verification_id"}, run: runApplyRetention},
 }
+
+// catalogKinds are the filters of list_catalog.
+var catalogKinds = []string{"all", string(telco.KindMobile), string(telco.KindInternet), string(telco.KindTV),
+	string(telco.KindLandline), string(telco.KindAddOn), string(telco.KindHardware)}
 
 var toolsByName = func() map[string]*tool {
 	m := map[string]*tool{}
@@ -348,15 +378,28 @@ func runInvoices(e *telco.Engine, c telco.Caller, a toolArgs) (toolResult, error
 	if limit <= 0 {
 		limit = 3
 	}
-	inv, err := e.Invoices(c, a.CustomerID, a.VerificationID, min(limit, 6))
+	all, err := e.Invoices(c, a.CustomerID, a.VerificationID, min(limit, 6))
 	if err != nil {
 		return toolResult{}, err
+	}
+	// A voice turn stays short: the head of each invoice, not its positions.
+	type brief struct {
+		ID           string `json:"id"`
+		CustomerID   string `json:"customer_id"`
+		Period       string `json:"period"`
+		AmountRappen int64  `json:"amount_rappen"`
+		Status       string `json:"status"`
+		DueDate      string `json:"due_date"`
+	}
+	inv := make([]brief, 0, len(all))
+	for _, i := range all {
+		inv = append(inv, brief{i.ID, i.CustomerID, i.Period, i.AmountRappen, i.Status, i.DueDate})
 	}
 	say := "There are no invoices."
 	if len(inv) > 0 {
 		say = fmt.Sprintf("%d invoices; the latest, %s for %s, is %s.", len(inv), inv[0].ID, telco.CHF(inv[0].AmountRappen), inv[0].Status)
 		for _, i := range inv {
-			if i.Status == "disputed" || i.Status == "overdue" {
+			if i.Status != api.InvoiceOpen && i.Status != api.InvoicePaid && i.Status != api.InvoiceCredited {
 				say += fmt.Sprintf(" %s for %s is %s.", i.ID, telco.CHF(i.AmountRappen), i.Status)
 			}
 		}
@@ -521,4 +564,128 @@ func runMyPolicy(e *telco.Engine, c telco.Caller, _ toolArgs) (toolResult, error
 	}
 	return toolResult{Outcome: api.OutcomeOK, Say: say, Data: map[string]any{
 		"agent_id": a.ID, "role": a.Role, "suspended": a.Suspended, "policy": a.Policy}}, nil
+}
+
+func runListCatalog(e *telco.Engine, _ telco.Caller, a toolArgs) (toolResult, error) {
+	cat := e.Catalog()
+	type product struct {
+		Code          string `json:"code"`
+		Name          string `json:"name"`
+		Kind          string `json:"kind"`
+		MonthlyRappen int64  `json:"monthly_rappen"`
+		OneOffRappen  int64  `json:"one_off_rappen,omitempty"`
+	}
+	type bundle struct {
+		Code           string `json:"code"`
+		Name           string `json:"name"`
+		DiscountRappen int64  `json:"discount_rappen"`
+	}
+	type offer struct {
+		Code            string `json:"code"`
+		Name            string `json:"name"`
+		DiscountPercent int    `json:"discount_percent"`
+		DurationMonths  int    `json:"duration_months"`
+	}
+	data := struct {
+		Products              []product `json:"products"`
+		Bundles               []bundle  `json:"bundles"`
+		RetentionOffers       []offer   `json:"retention_offers"`
+		FamilyDiscountPercent int       `json:"family_discount_percent"`
+	}{Products: []product{}, Bundles: []bundle{}, RetentionOffers: []offer{}, FamilyDiscountPercent: cat.FamilyDiscountPercent}
+	for _, p := range cat.Products {
+		// Hardware comes with its subscription; it is listed on request only.
+		every := (a.Kind == "" || a.Kind == "all") && p.Kind != telco.KindHardware
+		if p.Active && (every || a.Kind == string(p.Kind)) {
+			data.Products = append(data.Products, product{p.Code, p.Name, string(p.Kind), p.MonthlyRappen, p.OneOffRappen})
+		}
+	}
+	for _, b := range cat.Bundles {
+		data.Bundles = append(data.Bundles, bundle{b.Code, b.Name, b.DiscountRappen})
+	}
+	for _, o := range cat.RetentionOffers {
+		if o.Active {
+			data.RetentionOffers = append(data.RetentionOffers, offer{o.Code, o.Name, o.DiscountPercent, o.DurationMonths})
+		}
+	}
+	say := fmt.Sprintf("%d products are on sale, with %d Kombi bundles and %d retention offers; every further mobile plan costs %d percent less.",
+		len(data.Products), len(data.Bundles), len(data.RetentionOffers), data.FamilyDiscountPercent)
+	return toolResult{Outcome: api.OutcomeOK, Say: say, Data: data}, nil
+}
+
+func runCoverage(_ *telco.Engine, _ telco.Caller, a toolArgs) (toolResult, error) {
+	cov, err := telco.CheckCoverage(a.PostalCode)
+	if err != nil {
+		return toolResult{}, err
+	}
+	say := fmt.Sprintf("At %s %s: %s The recommended product is %s.", cov.PostalCode, cov.City, cov.Note, cov.RecommendedProduct)
+	return toolResult{Outcome: api.OutcomeOK, Say: say, Data: cov}, nil
+}
+
+func runTimeline(e *telco.Engine, c telco.Caller, a toolArgs) (toolResult, error) {
+	limit := a.Limit
+	if limit <= 0 {
+		limit = 5
+	}
+	events, err := e.Timeline(c, a.CustomerID, a.VerificationID, min(limit, 10), true)
+	if err != nil {
+		return toolResult{}, err
+	}
+	type brief struct {
+		TS      string        `json:"ts"`
+		Kind    api.EventKind `json:"kind"`
+		Summary string        `json:"summary"`
+	}
+	out := make([]brief, 0, len(events))
+	for _, ev := range events {
+		summary := ev.Summary
+		if r := []rune(summary); len(r) > 110 {
+			summary = string(r[:110]) + "…"
+		}
+		out = append(out, brief{ev.TS, ev.Kind, summary})
+	}
+	say := "There is no history for this customer yet."
+	if len(out) > 0 {
+		say = fmt.Sprintf("%d recent events; the latest on %s: %s", len(out), out[0].TS[:min(10, len(out[0].TS))], out[0].Summary)
+	}
+	return toolResult{Outcome: api.OutcomeOK, Say: say, Data: map[string]any{"events": out}}, nil
+}
+
+// contractResult renders a cancellation or a retention for the voice agent.
+func contractResult(res api.ContractResult) toolResult {
+	k := res.Contract
+	data := map[string]any{"contract_id": k.ID, "product": k.Product, "status": k.Status, "monthly_rappen": k.MonthlyRappen,
+		"trace": res.Trace}
+	if k.EffectiveDate != "" {
+		data["effective_date"] = k.EffectiveDate
+		data["early_termination_fee_rappen"] = k.EarlyTerminationFeeRappen
+	}
+	if k.RetentionOfferCode != "" {
+		data["retention_offer_code"], data["retention_until"] = k.RetentionOfferCode, k.RetentionUntil
+	}
+	say := res.Message
+	switch res.Outcome {
+	case api.OutcomeOK:
+	case api.OutcomeVerificationRequired:
+		say = "I need to verify the caller first: ask for postcode and date of birth."
+	default:
+		data["reason"] = res.Message
+		say = "This is not possible: " + res.Message + "."
+	}
+	return toolResult{Outcome: res.Outcome, Say: say, Data: data}
+}
+
+func runScheduleCancellation(e *telco.Engine, c telco.Caller, a toolArgs) (toolResult, error) {
+	res, err := e.CancelContract(c, a.CustomerID, a.ContractID, api.CancellationRequest{Mode: a.Mode, Reason: a.Reason, VerificationID: a.VerificationID})
+	if err != nil {
+		return toolResult{}, err
+	}
+	return contractResult(res), nil
+}
+
+func runApplyRetention(e *telco.Engine, c telco.Caller, a toolArgs) (toolResult, error) {
+	res, err := e.RetainContract(c, a.CustomerID, a.ContractID, api.RetentionRequest{OfferCode: a.OfferCode, Reason: a.Reason, VerificationID: a.VerificationID})
+	if err != nil {
+		return toolResult{}, err
+	}
+	return contractResult(res), nil
 }

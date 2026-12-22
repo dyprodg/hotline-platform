@@ -102,3 +102,34 @@ test.describe("an ended session", () => {
     await expect(page).toHaveURL(/\/login\?next=%2F$/);
   });
 });
+
+test("admin creates a CRM account, signs out, and the new Agent L1 signs in with filtered routes", async ({ page }) => {
+  await page.goto("/admin/users");
+  await signIn(page);
+  await expect(page).toHaveURL(/\/admin\/users$/);
+  await expect(page.getByTestId("role-badge")).toContainText("Role · Admin");
+  await expect(page.getByTestId("user-demo")).toContainText("Bootstrap · Sealed Secret");
+
+  await page.getByTestId("create-user-btn").click();
+  const dialog = page.getByTestId("create-user-dialog");
+  await dialog.getByLabel("Username").fill("agent.test");
+  await dialog.getByLabel("Display name").fill("Agent Tester");
+  await dialog.getByLabel("Synthetic email (@example.com)").fill("agent.test@example.com");
+  await dialog.getByLabel("Platform role").selectOption("agent_l1");
+  await dialog.getByLabel(/Password/).fill("Agent-Test-2026!");
+  await dialog.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByTestId("user-agent.test")).toBeVisible();
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.getByLabel("Username").fill("agent.test");
+  await page.getByLabel("Password").fill("Agent-Test-2026!");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByTestId("offered")).toHaveText(/\d/);
+  await expect(page.getByTestId("role-badge")).toContainText("Role · Agent L1");
+  await expect(page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Admin" })).toHaveCount(0);
+
+  await page.goto("/admin/users");
+  await expect(page.getByTestId("page-blocked")).toBeVisible();
+});

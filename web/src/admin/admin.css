@@ -1,0 +1,207 @@
+/* Identity, RBAC & Audit Governance (/admin/users) — lazy-loaded CSS. */
+
+.dialog-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.dialog-head h2 {
+  margin: 0;
+}
+
+.dialog-wide {
+  width: min(50rem, calc(100vw - 2rem));
+}
+
+/* View-as switcher */
+.view-as-panel {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--accent);
+  background: var(--surface);
+}
+
+.role-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.role-btn {
+  min-height: 2.5rem;
+  padding: 0.375rem 0.875rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.role-btn:hover {
+  border-color: var(--ink);
+}
+
+.role-btn[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--page);
+  font-weight: 600;
+}
+
+.view-as-summary {
+  display: grid;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+
+.view-as-summary strong {
+  color: var(--ink);
+}
+
+/* Source badges */
+.source-tag {
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--line-strong);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.source-bootstrap {
+  border-color: var(--ink);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.row-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.375rem;
+}
+
+/* Forms & password strength meter */
+.modal-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.field {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+}
+
+.field label {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+.field input,
+.field select {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.field-hint {
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+
+.pw-meter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.pw-bars {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.pw-seg {
+  display: inline-block;
+  width: 1.75rem;
+  height: 0.375rem;
+  background: var(--line);
+}
+
+.pw-seg-weak {
+  background: var(--accent);
+}
+
+.pw-seg-fair {
+  background: var(--caution);
+}
+
+.pw-seg-good {
+  background: var(--good);
+}
+
+/* Matrix column highlight */
+.matrix .col-active {
+  background: var(--hover);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+/* Audit explorer */
+.audit-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.audit-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.audit-filters .field input,
+.audit-filters .field select {
+  width: auto;
+  min-width: 10rem;
+}
+
+.audit-payload-row td {
+  padding: 0.75rem 0;
+  text-align: left;
+  white-space: normal;
+  background: var(--page);
+}
+
+.audit-payload-row pre {
+  margin: 0;
+  max-height: 18rem;
+  font-size: 0.8125rem;
+}

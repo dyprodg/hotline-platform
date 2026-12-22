@@ -178,8 +178,15 @@ func TestFixturesUseTheEnumerations(t *testing.T) {
 
 func TestToolLists(t *testing.T) {
 	name := regexp.MustCompile(ToolNamePattern)
-	if len(AllTools) != 14 {
-		t.Fatalf("%d tools, the contract has 14", len(AllTools))
+	if len(AllTools) != 19 {
+		t.Fatalf("%d tools, the contract has 19", len(AllTools))
+	}
+	// The 14 tools of v2 keep their names and their order.
+	v2 := []string{"find_customer", "verify_customer_identity", "get_customer_overview", "list_invoices",
+		"run_diagnostics", "run_remote_action", "quote_bundle", "request_change", "confirm_change",
+		"escalate_case", "get_case", "list_l2_queue", "decide_case", "get_my_policy"}
+	if !slices.Equal(AllTools[:len(v2)], v2) {
+		t.Errorf("the v2 tools changed: %v", AllTools[:len(v2)])
 	}
 	seen := map[string]bool{}
 	for _, n := range AllTools {
@@ -200,8 +207,13 @@ func TestToolLists(t *testing.T) {
 			t.Errorf("level 1 sees %s", n)
 		}
 	}
-	if len(L1Tools) != 12 {
-		t.Errorf("level 1 sees %d tools, want 12", len(L1Tools))
+	if len(L1Tools) != 17 {
+		t.Errorf("level 1 sees %d tools, want 17", len(L1Tools))
+	}
+	for _, n := range []string{ToolScheduleCancellation, ToolApplyRetentionOffer} {
+		if slices.Contains(ReadOnlyTools, n) {
+			t.Errorf("%s changes data but is listed as read-only", n)
+		}
 	}
 }
 

@@ -30,6 +30,36 @@ type Product struct {
 	OneOffRappen  int64       `json:"one_off_rappen"`
 	Includes      string      `json:"includes,omitempty"` // hardware code that comes with the product
 	Description   string      `json:"description"`
+	// MinTermMonths and NoticeDays apply to new contracts of the product.
+	MinTermMonths int `json:"min_term_months"`
+	NoticeDays    int `json:"notice_days"`
+	// Active is false for an archived product: existing contracts keep it,
+	// nobody can buy it.
+	Active bool `json:"active"`
+}
+
+// Contract terms a product gets when none are given.
+const (
+	DefaultNoticeDays        = 60
+	DefaultMinTermMonths     = 12
+	DefaultInternetMinMonths = 24
+)
+
+// withDefaults fills the contract terms of a product that has none.
+func (p Product) withDefaults() Product {
+	if p.Kind == KindHardware {
+		return p
+	}
+	if p.MinTermMonths == 0 {
+		p.MinTermMonths = DefaultMinTermMonths
+		if p.Kind == KindInternet {
+			p.MinTermMonths = DefaultInternetMinMonths
+		}
+	}
+	if p.NoticeDays == 0 {
+		p.NoticeDays = DefaultNoticeDays
+	}
+	return p
 }
 
 // Hardware codes.
@@ -60,7 +90,7 @@ const (
 	ProductLandline       = "landline"
 )
 
-var catalog = []Product{
+var seedProducts = []Product{
 	{Code: ProductMobileStart, Name: "Mobile Start", Kind: KindMobile, ContractKind: KindMobile, MonthlyRappen: 2900,
 		Description: "Unlimited calls and SMS in Switzerland, 10 GB data at 4G speed."},
 	{Code: ProductMobilePlus5G, Name: "Mobile Plus 5G", Kind: KindMobile, ContractKind: KindMobile, MonthlyRappen: 4900,
@@ -103,19 +133,78 @@ var catalog = []Product{
 		Description: "Extends the home Wi-Fi; free with Kombi Trio and Quattro."},
 }
 
-// Products returns the catalog in display order.
-func Products() []Product { return slices.Clone(catalog) }
+// Catalog is what HelvetiaTel sells: products, Kombi bundles and the Family
+// Advantage. The seed catalog is fixed; the live one is part of the CRM
+// state and can be edited by product management.
+type Catalog struct {
+	Products              []Product
+	Bundles               []Bundle
+	FamilyDiscountPercent int
+}
 
-// ProductByCode finds a product by code, case-insensitively.
-func ProductByCode(code string) (Product, bool) {
+// SeedCatalog returns the catalog of the seed: 20 products, three Kombi
+// bundles and the Family Advantage. Every call returns a fresh copy.
+func SeedCatalog() Catalog {
+	c := Catalog{FamilyDiscountPercent: FamilyDiscountPercent}
+	for _, p := range seedProducts {
+		p.Active = true
+		c.Products = append(c.Products, p.withDefaults())
+	}
+	for _, b := range seedBundles {
+		b.Requires, b.AnyOf = slices.Clone(b.Requires), slices.Clone(b.AnyOf)
+		c.Bundles = append(c.Bundles, b)
+	}
+	return c
+}
+
+// seedCatalog is the shared, read-only seed catalog behind the package
+// functions.
+var seedCatalog = SeedCatalog()
+
+// Product finds a product by code, case-insensitively.
+func (c Catalog) Product(code string) (Product, bool) {
 	code = strings.ToLower(strings.TrimSpace(code))
-	for _, p := range catalog {
+	for _, p := range c.Products {
 		if p.Code == code {
 			return p, true
 		}
 	}
 	return Product{}, false
 }
+
+// Bundle accepts a code ("kombi_trio") or a name ("Kombi Trio").
+func (c Catalog) Bundle(s string) (Bundle, bool) {
+	code := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(s)), " ", "_")
+	for _, b := range c.Bundles {
+		if b.Code == code || strings.EqualFold(b.Name, strings.TrimSpace(s)) {
+			return b, true
+		}
+	}
+	return Bundle{}, false
+}
+
+// entryLevel is what a quote adds when a bundle needs a missing kind: the
+// usual entry product while it is sold, else the cheapest one of the kind.
+func (c Catalog) entryLevel(kind ProductKind) (string, bool) {
+	if p, ok := c.Product(defaultProduct[kind]); ok && p.Active {
+		return p.Code, true
+	}
+	best := ""
+	var price int64
+	for _, p := range c.Products {
+		if p.Kind == kind && p.Active && (best == "" || p.MonthlyRappen < price) {
+			best, price = p.Code, p.MonthlyRappen
+		}
+	}
+	return best, best != ""
+}
+
+// Products returns the seed catalog in display order.
+func Products() []Product { return slices.Clone(seedCatalog.Products) }
+
+// ProductByCode finds a product of the seed catalog by code,
+// case-insensitively.
+func ProductByCode(code string) (Product, bool) { return seedCatalog.Product(code) }
 
 // Bundle is a Kombi discount. Bundles are not products: the pricing engine
 // applies the best one the core products qualify for.
@@ -138,11 +227,11 @@ const (
 	BundleQuattro = "kombi_quattro"
 )
 
-// FamilyDiscountPercent is the Family Advantage: every mobile plan after the
-// most expensive one costs this much less.
+// FamilyDiscountPercent is the Family Advantage of the seed catalog: every
+// mobile plan after the most expensive one costs this much less.
 const FamilyDiscountPercent = 20
 
-var bundles = []Bundle{
+var seedBundles = []Bundle{
 	{Code: BundleDuo, Name: "Kombi Duo", DiscountRappen: 1500,
 		Requires: []ProductKind{KindInternet}, AnyOf: []ProductKind{KindMobile, KindTV}},
 	{Code: BundleTrio, Name: "Kombi Trio", DiscountRappen: 2500, FreeHardware: HWMeshPod,
@@ -151,19 +240,12 @@ var bundles = []Bundle{
 		Requires: []ProductKind{KindInternet, KindTV, KindMobile, KindLandline}},
 }
 
-// Bundles returns the Kombi bundles, smallest first.
-func Bundles() []Bundle { return slices.Clone(bundles) }
+// Bundles returns the Kombi bundles of the seed catalog, smallest first.
+func Bundles() []Bundle { return slices.Clone(seedCatalog.Bundles) }
 
-// BundleByCode accepts a code ("kombi_trio") or a name ("Kombi Trio").
-func BundleByCode(s string) (Bundle, bool) {
-	s = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(s)), " ", "_")
-	for _, b := range bundles {
-		if b.Code == s {
-			return b, true
-		}
-	}
-	return Bundle{}, false
-}
+// BundleByCode accepts a code ("kombi_trio") or a name ("Kombi Trio") of
+// the seed catalog.
+func BundleByCode(s string) (Bundle, bool) { return seedCatalog.Bundle(s) }
 
 // qualifies reports whether a set of core kinds earns the bundle.
 func (b Bundle) qualifies(kinds map[ProductKind]int) bool {
@@ -189,4 +271,56 @@ var defaultProduct = map[ProductKind]string{
 	KindTV:       ProductTVBasic,
 	KindMobile:   ProductMobileStart,
 	KindLandline: ProductLandline,
+}
+
+// RetentionOffer is what an agent may offer to keep a customer who has
+// given notice. Product management defines the offers; applying one puts
+// the contract back to active.
+type RetentionOffer struct {
+	Code            string `json:"code"`
+	Name            string `json:"name"`
+	DiscountPercent int    `json:"discount_percent"` // off the monthly price
+	DurationMonths  int    `json:"duration_months"`  // how long the discount runs
+	Description     string `json:"description"`
+	Active          bool   `json:"active"`
+	// OneOffCreditRappen is credited once to the customer's balance.
+	OneOffCreditRappen int64 `json:"one_off_credit_rappen,omitempty"`
+	// FreeHardware is a hardware code the customer gets at no charge.
+	FreeHardware string `json:"free_hardware,omitempty"`
+}
+
+// Retention offer codes of the seed.
+const (
+	Retention20For12  = "ret_20_12m"
+	Retention15For6   = "ret_15_6m"
+	RetentionMeshPod  = "ret_hardware_mesh"
+	RetentionLoyalty  = "ret_loyalty_50chf"
+	maxRetentionOffer = 50 // percent
+)
+
+// SeedRetentionOffers returns the four retention offers of the seed.
+func SeedRetentionOffers() []RetentionOffer {
+	return []RetentionOffer{
+		{Code: Retention20For12, Name: "Stay & Save 20", DiscountPercent: 20, DurationMonths: 12, Active: true,
+			Description: "20 % off the monthly price for 12 months; the minimum term renews for the same time."},
+		{Code: Retention15For6, Name: "Stay & Save 15", DiscountPercent: 15, DurationMonths: 6, Active: true,
+			Description: "15 % off the monthly price for 6 months; the minimum term renews for the same time."},
+		{Code: RetentionMeshPod, Name: "Free Wi-Fi 7 Mesh Pod", Active: true, FreeHardware: HWMeshPod,
+			Description: "A Wi-Fi 7 Mesh Pod at no charge for customers who complain about coverage at home."},
+		{Code: RetentionLoyalty, Name: "Loyalty credit CHF 50", Active: true, OneOffCreditRappen: 5000,
+			Description: "A one-off credit of CHF 50 on the next invoice as a thank-you for staying."},
+	}
+}
+
+// PriceAnnouncement records a price change of a product. Customers with the
+// product may cancel free of charge until SpecialCancellationUntil.
+type PriceAnnouncement struct {
+	ID                       string `json:"id"` // PA-0001
+	ProductCode              string `json:"product_code"`
+	OldMonthlyRappen         int64  `json:"old_monthly_rappen"`
+	NewMonthlyRappen         int64  `json:"new_monthly_rappen"`
+	EffectiveDate            string `json:"effective_date"`
+	SpecialCancellationUntil string `json:"special_cancellation_until"`
+	AffectedCustomers        int    `json:"affected_customers"`
+	AnnouncedAt              string `json:"announced_at"`
 }

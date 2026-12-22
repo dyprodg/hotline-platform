@@ -117,7 +117,7 @@ crmService:
     allowedOrigins: ""
   resources:
     requests: {cpu: 10m, memory: 32Mi}
-    limits: {memory: 128Mi}
+    limits: {memory: 256Mi}
 
 ingress:
   enabled: false

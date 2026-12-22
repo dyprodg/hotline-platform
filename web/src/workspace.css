@@ -831,3 +831,39 @@ pre {
     background: CanvasText;
   }
 }
+
+/* Header extras: the quick switcher key and the role badge. */
+.nav-key,
+.role-badge {
+  align-self: center;
+  min-height: 1.75rem;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--line-strong);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+nav a.role-badge {
+  margin: 0;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--line-strong);
+}
+
+button.nav-key,
+button.role-badge {
+  cursor: pointer;
+}
+
+:is(.nav-key, a.role-badge, button.role-badge):hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.role-badge {
+  box-shadow: inset 2px 0 0 var(--accent);
+}

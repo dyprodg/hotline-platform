@@ -2,6 +2,7 @@ package telco
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"regexp"
 	"slices"
@@ -18,8 +19,13 @@ func TestSeedIsDeterministicAndRich(t *testing.T) {
 		t.Fatal("Seed differs between calls")
 	}
 	s := Seed()
-	if len(s.Customers) != 20 {
+	if len(s.Customers) != 30 {
 		t.Fatalf("%d customers", len(s.Customers))
+	}
+	for i, c := range s.Customers {
+		if want := fmt.Sprintf("C-%d", 1001+i); c.ID != want {
+			t.Errorf("customer %d is %s, want %s", i, c.ID, want)
+		}
 	}
 	cities := map[string]bool{}
 	faultsSeen := map[string]bool{}
@@ -43,17 +49,17 @@ func TestSeedIsDeterministicAndRich(t *testing.T) {
 			invoiceStatus[inv.Status] = true
 		}
 	}
-	for _, city := range []string{"Zürich", "Bern", "Basel", "Zug", "Genève", "Luzern"} {
+	for _, city := range []string{"Zürich", "Bern", "Basel", "Zug", "Genève", "Luzern", "Chur", "Lausanne", "Bellinzona", "Brig"} {
 		if !cities[city] {
 			t.Errorf("no customer in %s", city)
 		}
 	}
-	for _, f := range []string{FaultOpticalLowRX, FaultWiFiChannelCongestion, FaultTVBoxStreamStall, FaultSIMRoamingBarred, FaultProvisioningMismatch} {
+	for _, f := range []string{FaultOpticalLowRX, FaultWiFiChannelCongestion, FaultTVBoxStreamStall, FaultSIMRoamingBarred, FaultProvisioningMismatch, FaultRouterMemoryLeak} {
 		if !faultsSeen[f] {
 			t.Errorf("fault %s is not seeded", f)
 		}
 	}
-	for _, st := range []string{"paid", "open", "overdue", "disputed"} {
+	for _, st := range []string{"paid", "open", "overdue", "disputed", "reminder_1", "reminder_2"} {
 		if !invoiceStatus[st] {
 			t.Errorf("no %s invoice", st)
 		}

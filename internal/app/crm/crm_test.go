@@ -62,6 +62,11 @@ type rest struct {
 	h       http.Handler
 	persona string
 	user    string
+	// role is sent as X-Hotline-Effective-Role, as wallboard-api's proxy
+	// does; empty leaves the header out (trusted tooling).
+	role string
+	// bootstrap is sent as X-Hotline-Bootstrap-Users.
+	bootstrap string
 }
 
 func (c rest) do(method, path, body string) *httptest.ResponseRecorder {
@@ -80,9 +85,27 @@ func (c rest) do(method, path, body string) *httptest.ResponseRecorder {
 	if c.user != "" {
 		req.Header.Set(userHeader, c.user)
 	}
+	if c.role != "" {
+		req.Header.Set(effectiveRoleHeader, c.role)
+	}
+	if c.bootstrap != "" {
+		req.Header.Set(bootstrapHeader, c.bootstrap)
+	}
 	rec := httptest.NewRecorder()
 	c.h.ServeHTTP(rec, req)
 	return rec
+}
+
+// created is ok for a route that answers 201.
+func (c rest) created(path, body string, v any) {
+	c.t.Helper()
+	rec := c.do(http.MethodPost, path, body)
+	if rec.Code != http.StatusCreated {
+		c.t.Fatalf("POST %s = %d %s", path, rec.Code, rec.Body)
+	}
+	if err := strict(rec.Body.Bytes(), v); err != nil {
+		c.t.Fatalf("POST %s does not decode strictly: %v\n%s", path, err, rec.Body)
+	}
 }
 
 func (c rest) ok(method, path, body string, v any) {
@@ -121,7 +144,7 @@ func TestEveryContractRouteAnswers(t *testing.T) {
 	desk.ok("GET", "/v1/customers?q=zürich&limit=3", "", &api.Page[api.Customer]{})
 	var all api.Page[api.Customer]
 	desk.ok("GET", "/v1/customers?limit=999", "", &all)
-	if len(all.Items) != 20 {
+	if len(all.Items) != 30 {
 		t.Errorf("%d customers", len(all.Items))
 	}
 	var ov api.CustomerOverview

@@ -474,6 +474,185 @@
       },
       "name": "get_my_policy",
       "title": "My limits"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List catalog"
+      },
+      "description": "Products on sale with monthly prices, the Kombi bundles and the retention offers. Needs no customer.",
+      "inputSchema": {
+        "properties": {
+          "kind": {
+            "description": "Only products of this kind; all lists every subscription and option, hardware the devices. Default all.",
+            "enum": [
+              "all",
+              "mobile",
+              "internet",
+              "tv",
+              "landline",
+              "addon",
+              "hardware"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "list_catalog",
+      "title": "List catalog"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Check fibre availability"
+      },
+      "description": "Which internet products reach a Swiss postcode: Fiber 10G, Fiber 1G or 5G Home only, with the recommended product. Use before selling internet or when a customer moves.",
+      "inputSchema": {
+        "properties": {
+          "postal_code": {
+            "description": "Swiss postcode of the address, four digits.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "postal_code"
+        ],
+        "type": "object"
+      },
+      "name": "check_fiber_availability",
+      "title": "Check fibre availability"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Customer timeline"
+      },
+      "description": "The latest events of a verified customer, newest first: changes, cases, cancellations, payments and dunning.",
+      "inputSchema": {
+        "properties": {
+          "customer_id": {
+            "description": "Customer number, for example C-1007.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "How many events, 1 to 10. Default 5.",
+            "type": "integer"
+          },
+          "verification_id": {
+            "description": "The verification_id returned by verify_customer_identity in this call.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer_id",
+          "verification_id"
+        ],
+        "type": "object"
+      },
+      "name": "get_customer_timeline",
+      "title": "Customer timeline"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Schedule cancellation"
+      },
+      "description": "Put one contract of a verified customer under notice. ordinary ends at the end of the minimum term and notice period without a fee; extraordinary ends in 14 days and may cost an early termination fee. Returns the effective date and the fee to tell the caller. Nothing ends yet: apply_retention_offer can take it back.",
+      "inputSchema": {
+        "properties": {
+          "contract_id": {
+            "description": "Contract id from get_customer_overview, for example K-2001.",
+            "type": "string"
+          },
+          "customer_id": {
+            "description": "Customer number, for example C-1007.",
+            "type": "string"
+          },
+          "mode": {
+            "description": "How the customer cancels.",
+            "enum": [
+              "ordinary",
+              "extraordinary"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Short reason in the caller's words.",
+            "type": "string"
+          },
+          "verification_id": {
+            "description": "The verification_id returned by verify_customer_identity in this call.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer_id",
+          "contract_id",
+          "mode",
+          "reason",
+          "verification_id"
+        ],
+        "type": "object"
+      },
+      "name": "schedule_cancellation",
+      "title": "Schedule cancellation"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Apply retention offer"
+      },
+      "description": "Keep a customer who gave notice: the contract under notice is active again with a retention offer from list_catalog. The voice agent may only apply offers within its discount limit.",
+      "inputSchema": {
+        "properties": {
+          "contract_id": {
+            "description": "Contract id from get_customer_overview, for example K-2001.",
+            "type": "string"
+          },
+          "customer_id": {
+            "description": "Customer number, for example C-1007.",
+            "type": "string"
+          },
+          "offer_code": {
+            "description": "Code of the retention offer, for example ret_15_6m.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Short reason in the caller's words.",
+            "type": "string"
+          },
+          "verification_id": {
+            "description": "The verification_id returned by verify_customer_identity in this call.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer_id",
+          "contract_id",
+          "offer_code",
+          "reason",
+          "verification_id"
+        ],
+        "type": "object"
+      },
+      "name": "apply_retention_offer",
+      "title": "Apply retention offer"
     }
   ]
 }

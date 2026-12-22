@@ -32,6 +32,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/dyprodg/hotline-platform/internal/platform"
+	"github.com/dyprodg/hotline-platform/internal/telco/api"
 )
 
 // AuthConfig switches on the login. Secrets are read from files, never from
@@ -56,6 +57,10 @@ type AuthConfig struct {
 	LoginEvery time.Duration
 	// ReloadEvery is how often the files are read again.
 	ReloadEvery time.Duration
+	// CRMAddr is crm-service's internal address (host:port). When set, a
+	// login the users file does not know is checked against the accounts
+	// crm-service keeps. New fills it from Config.CRMAddr.
+	CRMAddr string
 }
 
 // Enabled reports whether a login is required.
@@ -172,6 +177,7 @@ type Auth struct {
 	slots  chan struct{}
 	decoy  argonHash
 	logins *prometheus.CounterVec
+	crm    *crmAuth // nil: only the users file
 }
 
 // NewAuth reads the secret files. It returns nil when cfg is not enabled.
@@ -195,6 +201,7 @@ func NewAuth(cfg AuthConfig, log *slog.Logger, reg prometheus.Registerer) (*Auth
 		limiter: newLimiter(cfg.LoginBurst, cfg.LoginEvery),
 		csrf:    http.NewCrossOriginProtection(),
 		slots:   make(chan struct{}, 2),
+		crm:     newCRMAuth(cfg.CRMAddr),
 		logins: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "hotline_wallboard_logins_total", Help: "Login attempts, by result.",
 		}, []string{"result"}),
@@ -205,7 +212,7 @@ func NewAuth(cfg AuthConfig, log *slog.Logger, reg prometheus.Registerer) (*Auth
 	}
 	reg.MustRegister(a.logins)
 	a.creds.Store(c)
-	log.Info("login enabled", "users", len(c.users), "session_keys", len(c.keys), "ttl", cfg.SessionTTL)
+	log.Info("login enabled", "users", len(c.users), "session_keys", len(c.keys), "ttl", cfg.SessionTTL, "crm_accounts", a.crm != nil)
 	return a, nil
 }
 
@@ -238,6 +245,17 @@ func (a *Auth) Run(ctx context.Context) {
 	}
 }
 
+// bootstrapUsers lists the names of the users file, sorted.
+func (a *Auth) bootstrapUsers() []string {
+	c := a.creds.Load()
+	names := make([]string, 0, len(c.users))
+	for n := range c.users {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	return names
+}
+
 func (a *Auth) cookieName() string {
 	if a.cfg.SecureCookie {
 		return "__Host-hotline_session" // the browser enforces Secure, Path=/ and no Domain
@@ -245,11 +263,29 @@ func (a *Auth) cookieName() string {
 	return "hotline_session"
 }
 
+// Session sources: where the account of a session lives.
+const (
+	sourceFile = "file" // the users file (AUTH_USERS_FILE): bootstrap administrators
+	sourceCRM  = "crm"  // an account kept by crm-service
+)
+
 type session struct {
 	User    string `json:"u"`
 	Issued  int64  `json:"iat"`
 	Expires int64  `json:"exp"`
 	Tag     string `json:"h"`
+	// Role and Source came with v3. A session without them was issued for
+	// an account of the users file.
+	Role   string `json:"r,omitempty"`
+	Source string `json:"s,omitempty"`
+}
+
+// principal is the signed-in account of a request.
+type principal struct {
+	User        string
+	Role        api.PlatformRole
+	Source      string
+	DisplayName string
 }
 
 func sign(key []byte, payload string) string {
@@ -259,10 +295,11 @@ func sign(key []byte, payload string) string {
 }
 
 // issue signs a session with the current key.
-func (a *Auth) issue(user string) (*http.Cookie, error) {
+func (a *Auth) issue(p principal, tag string) (*http.Cookie, error) {
 	c := a.creds.Load()
 	now := a.now()
-	b, err := json.Marshal(session{User: user, Issued: now.Unix(), Expires: now.Add(a.cfg.SessionTTL).Unix(), Tag: c.tags[user]})
+	b, err := json.Marshal(session{User: p.User, Issued: now.Unix(), Expires: now.Add(a.cfg.SessionTTL).Unix(), Tag: tag,
+		Role: string(p.Role), Source: p.Source})
 	if err != nil {
 		return nil, err
 	}
@@ -280,13 +317,24 @@ func (a *Auth) cookie(value string, maxAge int) *http.Cookie {
 
 // user returns the signed-in user, or "" for none.
 func (a *Auth) user(r *http.Request) string {
+	p, _ := a.principal(r)
+	return p.User
+}
+
+// principal returns the account a request's session belongs to. A session
+// of the users file is good while the file lists the user with the same
+// password hash and always is an administrator; a session of a CRM account
+// is good while crm-service says the account is active with the same
+// password, and takes its role from there, so a changed role applies at
+// once.
+func (a *Auth) principal(r *http.Request) (principal, bool) {
 	ck, err := r.Cookie(a.cookieName())
 	if err != nil {
-		return ""
+		return principal{}, false
 	}
 	payload, mac, ok := strings.Cut(ck.Value, ".")
 	if !ok {
-		return ""
+		return principal{}, false
 	}
 	c := a.creds.Load()
 	valid := false
@@ -295,34 +343,57 @@ func (a *Auth) user(r *http.Request) string {
 		valid = hmac.Equal([]byte(sign(k, payload)), []byte(mac)) || valid
 	}
 	if !valid {
-		return ""
+		return principal{}, false
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(payload)
 	if err != nil {
-		return ""
+		return principal{}, false
 	}
 	var s session
 	if json.Unmarshal(raw, &s) != nil {
-		return ""
+		return principal{}, false
 	}
 	now := a.now().Unix()
 	if now >= s.Expires || s.Issued > now+60 || s.Expires-s.Issued > int64(a.cfg.SessionTTL.Seconds()) {
-		return ""
+		return principal{}, false
+	}
+	if s.Source == sourceCRM {
+		return a.crmPrincipal(r.Context(), c, s)
 	}
 	// A removed user, or a changed password, ends the session.
 	if tag, ok := c.tags[s.User]; !ok || !hmac.Equal([]byte(tag), []byte(s.Tag)) {
-		return ""
+		return principal{}, false
 	}
-	return s.User
+	return principal{User: s.User, Role: api.PlatformRoleAdmin, Source: sourceFile, DisplayName: s.User}, true
 }
 
-type userKey struct{}
+// crmPrincipal checks a session of a CRM account against crm-service.
+func (a *Auth) crmPrincipal(ctx context.Context, c *credentials, s session) (principal, bool) {
+	// A name of the users file belongs to the file, whatever a cookie says.
+	if _, bootstrap := c.users[s.User]; bootstrap || a.crm == nil || s.Tag == "" {
+		return principal{}, false
+	}
+	st, ok := a.crm.status(ctx, s.User)
+	if !ok || !st.Exists || !st.Active || !hmac.Equal([]byte(st.Tag), []byte(s.Tag)) || !api.ValidPlatformRole(string(st.Role)) {
+		return principal{}, false
+	}
+	return principal{User: s.User, Role: st.Role, Source: sourceCRM, DisplayName: st.DisplayName}, true
+}
+
+type principalKey struct{}
+
+// principalFrom returns the signed-in account of a request, if any.
+func principalFrom(ctx context.Context) principal {
+	p, _ := ctx.Value(principalKey{}).(principal)
+	return p
+}
 
 // UserFrom returns the signed-in user of a request, or "".
-func UserFrom(ctx context.Context) string {
-	u, _ := ctx.Value(userKey{}).(string)
-	return u
-}
+func UserFrom(ctx context.Context) string { return principalFrom(ctx).User }
+
+// RoleFrom returns the platform role of the signed-in user of a request,
+// or "" without a session.
+func RoleFrom(ctx context.Context) api.PlatformRole { return principalFrom(ctx).Role }
 
 // public paths need no session.
 var public = map[string]bool{"/login": true, "/login.css": true, "/favicon.svg": true, "/robots.txt": true}
@@ -351,12 +422,12 @@ func (a *Auth) Wrap(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		u := a.user(r)
-		if u == "" {
+		p, ok := a.principal(r)
+		if !ok {
 			a.deny(w, r)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey{}, u)))
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
 	})
 }
 
@@ -447,14 +518,15 @@ func (a *Auth) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !a.check(r.Context(), req.Username, req.Password) {
+	who, tag, ok := a.authenticate(r.Context(), req.Username, req.Password)
+	if !ok {
 		a.logins.WithLabelValues("failure").Inc()
 		a.log.Warn("login failed", "client", a.clientIP(r))
 		req.Password = ""
 		fail(http.StatusUnauthorized, "Wrong username or password.", req)
 		return
 	}
-	ck, err := a.issue(req.Username)
+	ck, err := a.issue(who, tag)
 	if err != nil {
 		jsonError(w, http.StatusInternalServerError, "cannot start a session")
 		return
@@ -469,8 +541,34 @@ func (a *Auth) login(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, safeNext(req.Next), http.StatusSeeOther)
 }
 
-// check verifies a password. An unknown user costs as much time as a known
-// one, so the answer time does not reveal which names exist.
+// authenticate checks a login: the users file first, then the accounts of
+// crm-service. Every failed check of the file is followed by one question
+// to crm-service, whether or not the file knows the name, and crm-service
+// hashes once whether or not it knows the name, so the answer time tells
+// neither which names exist nor where an account lives. A name of the users
+// file never signs in with a CRM password.
+func (a *Auth) authenticate(ctx context.Context, user, password string) (principal, string, bool) {
+	c := a.creds.Load()
+	if a.check(ctx, user, password) {
+		return principal{User: user, Role: api.PlatformRoleAdmin, Source: sourceFile, DisplayName: user}, c.tags[user], true
+	}
+	if a.crm == nil {
+		return principal{}, "", false
+	}
+	res, answered := a.crm.verify(ctx, user, password)
+	_, bootstrap := c.users[user]
+	if !answered || !res.OK || bootstrap || res.Tag == "" || !userName.MatchString(res.Username) || !api.ValidPlatformRole(string(res.Role)) {
+		return principal{}, "", false
+	}
+	if _, bootstrap := c.users[res.Username]; bootstrap {
+		return principal{}, "", false
+	}
+	return principal{User: res.Username, Role: res.Role, Source: sourceCRM, DisplayName: res.DisplayName}, res.Tag, true
+}
+
+// check verifies a password against the users file. An unknown user costs
+// as much time as a known one, so the answer time does not reveal which
+// names exist.
 func (a *Auth) check(ctx context.Context, user, password string) bool {
 	select {
 	case a.slots <- struct{}{}:

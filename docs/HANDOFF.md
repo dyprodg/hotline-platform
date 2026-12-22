@@ -19,6 +19,8 @@ State on 2026-12-22, after Stages 1 through 10 (pull requests #1–#4, #6–#8,
 | #13 | Stage 8: lean in-cluster Prometheus (`deploy/orion/monitoring/`), 6 CRM/L2/MCP alert rules (18 planted incidents), `/api/v1/monitoring/status`, live k3d scrape hooks | merged, CI green |
 | #14 | Stage 9: live particle traffic flow (`/flow`), Erlang C AI-deflection slider, Customer 360 (`/crm`), 2nd-Level console (`/queues`), Agent RBAC (`/agents`), Zero-Cost Call Lab (`/call-lab`), recorded demo video in `web-reports` | merged, CI green |
 | #15 | Stage 7: HelvetiaTel AG Telco CRM domain (20 customers, Kombi pricing, CPE faults & actions, RBAC + four-eyes, tamper-evident hash-chained JSONL journal), 14-tool Streamable HTTP MCP server (`:8090`), hardened `wallboard-api` proxy, ElevenLabs blueprints (`deploy/elevenlabs/`) | merged, CI green |
+| #17–#20 | Orion deployment: signed v2 images, `crm-service`, Prometheus status, Traefik `/mcp` prefix routing, Sealed Secrets certificate, NATS auth, and dashboard login | merged, CI green |
+| Wave A (Stage 11) | Multi-user Argon2id accounts & 6-role RBAC + Admin View-As (`/admin/users`), editable Product/Kombi/Retention/Price-Announcement Catalog Studio (`/catalog`), Customer Onboarding + live Swiss PLZ coverage + Address Move warnings, Contract Lifecycle (Cancel/Retain/Ticker), Swiss QR-Bill Billing & Dunning (`/crm`), 19 MCP tools, `Cmd+K` quick switcher, `crm-service` 256Mi limit | branch `feat/v3-wave-a-backend` |
 
 Repository protection (`protect-main`) was updated via `scripts/repo-settings.sh`
 and enforces all nine required checks (`Lint`, `Test`, `Scenarios`, `Security`,

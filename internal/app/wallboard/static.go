@@ -25,7 +25,11 @@ const webCSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker
 	"base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 // pages are the client-side routes; each one is answered with index.html.
-var pages = []string{"/", "/wallboard", "/flow", "/crm", "/queues", "/agents", "/call-lab", "/report"}
+// They are the routes api.AllowedRoutesFor hands to an administrator.
+var pages = []string{
+	"/", "/wallboard", "/flow", "/crm", "/catalog", "/queues", "/agents", "/call-lab",
+	"/report", "/wfm", "/inbox", "/portal", "/workspace", "/voice", "/finops", "/admin/users",
+}
 
 // encodings are the precompressed variants the web build writes next to a
 // file, best first.

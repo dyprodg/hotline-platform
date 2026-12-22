@@ -1,7 +1,10 @@
-// /crm: Customer 360. Search, contracts and Kombi bundle, a quote that can
-// become a change, devices with diagnostics and remote actions, invoices
-// with a credit request. Every change goes request → draft → confirm, and
-// shows the policy trace on the way.
+// /crm: Customer 360. Search, onboarding with live Swiss PLZ coverage,
+// master data & address moves, contract lifecycle (cancel, retain, ticker),
+// Kombi bundle quote & change, devices with diagnostics & remote actions,
+// itemized invoices with Swiss QR-Bill, payments & dunning, and unified
+// Customer 360 timeline.
+import "./crm-v3.css";
+
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import {
@@ -20,6 +23,11 @@ import { formatCHF, formatMoment } from "../format.ts";
 import { follow, setQuery } from "../nav.ts";
 import { Section, TableBox } from "../ui.tsx";
 import { Chip, ErrorNote, humanize, Icon, PageHead, toneOf, TraceTable, useLoad } from "../workspace/ui.tsx";
+import { ContractsSection } from "./contracts.tsx";
+import { EditCustomerDialog, OnboardDialog } from "./customer-dialogs.tsx";
+import { InvoicesSection } from "./invoices.tsx";
+import { LifecycleStrip } from "./lifecycle.tsx";
+import { TimelineSection } from "./timeline.tsx";
 
 const CUSTOMER_ID = /^C-\d{1,8}$/;
 
@@ -30,22 +38,60 @@ const initialCustomer = () => {
 
 export function Page() {
   const [customerId, setCustomerId] = useState(initialCustomer);
+  const [onboarding, setOnboarding] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const lifecycle = useLoad((signal) => crm.lifecycleStatus({ signal }), [refresh]);
+
   const open = (id: string) => {
     setCustomerId(id);
     setQuery("customer", id || null);
   };
+
+  const bump = () => setRefresh((n) => n + 1);
+
   return (
     <>
       <PageHead title="Customer 360">
-        <p>Contracts, devices and invoices of one HelvetiaTel customer, and every change with its policy trace.</p>
+        <p>Contracts, devices, Swiss QR-Bill invoices, lifecycle controls and full audit timeline of one HelvetiaTel customer.</p>
       </PageHead>
-      <Search current={customerId} onOpen={open} />
-      {customerId ? <Overview key={customerId} id={customerId} /> : <p class="empty">Pick a customer to see the 360° view.</p>}
+      <LifecycleStrip status={lifecycle.data} error={lifecycle.error} onAdvanced={bump} onOpenCustomer={open} />
+      <Search current={customerId} refreshKey={refresh} onOpen={open} onNewCustomer={() => setOnboarding(true)} />
+      {customerId ? (
+        <Overview
+          key={customerId}
+          id={customerId}
+          refreshKey={refresh}
+          lifecycleDate={lifecycle.data?.lifecycle_date}
+          onMutated={bump}
+        />
+      ) : (
+        <p class="empty">Pick a customer to see the 360° view.</p>
+      )}
+      {onboarding && (
+        <OnboardDialog
+          onClose={() => setOnboarding(false)}
+          onCreated={(ov) => {
+            setOnboarding(false);
+            bump();
+            open(ov.customer.id);
+          }}
+        />
+      )}
     </>
   );
 }
 
-function Search({ current, onOpen }: { current: string; onOpen: (id: string) => void }) {
+function Search({
+  current,
+  refreshKey,
+  onOpen,
+  onNewCustomer,
+}: {
+  current: string;
+  refreshKey: number;
+  onOpen: (id: string) => void;
+  onNewCustomer: () => void;
+}) {
   const [q, setQ] = useState("");
   const [query, setQueryText] = useState("");
   // Wait for a pause in typing before asking.
@@ -53,31 +99,36 @@ function Search({ current, onOpen }: { current: string; onOpen: (id: string) => 
     const timer = setTimeout(() => setQueryText(q.trim()), 200);
     return () => clearTimeout(timer);
   }, [q]);
-  const result = useLoad((signal) => crm.searchCustomers(query, 20, { signal }), [query]);
+  const result = useLoad((signal) => crm.searchCustomers(query, 20, { signal }), [query, refreshKey]);
   const items = result.data?.items ?? [];
   return (
     <Section id="search" title="Find a customer">
-      <form
-        class="search"
-        role="search"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const first = items[0];
-          if (first) onOpen(first.id);
-        }}
-      >
-        <label for="customer-search">Name, customer number or phone</label>
-        <div class="search-field">
-          <Icon name="search" />
-          <input
-            id="customer-search"
-            type="search"
-            autocomplete="off"
-            value={q}
-            onInput={(event) => setQ((event.currentTarget as HTMLInputElement).value)}
-          />
-        </div>
-      </form>
+      <div class="search-bar">
+        <form
+          class="search"
+          role="search"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const first = items[0];
+            if (first) onOpen(first.id);
+          }}
+        >
+          <label for="customer-search">Name, customer number or phone</label>
+          <div class="search-field">
+            <Icon name="search" />
+            <input
+              id="customer-search"
+              type="search"
+              autocomplete="off"
+              value={q}
+              onInput={(event) => setQ((event.currentTarget as HTMLInputElement).value)}
+            />
+          </div>
+        </form>
+        <button type="button" class="button button-primary" data-testid="new-customer-btn" onClick={onNewCustomer}>
+          <Icon name="plus" size={16} /> New customer
+        </button>
+      </div>
       <ErrorNote error={result.error} />
       <ul class="results" aria-label="Customers found" data-testid="customer-results">
         {items.map((c) => (
@@ -104,22 +155,85 @@ function Search({ current, onOpen }: { current: string; onOpen: (id: string) => 
   );
 }
 
-function Overview({ id }: { id: string }) {
+function Overview({
+  id,
+  refreshKey,
+  lifecycleDate,
+  onMutated,
+}: {
+  id: string;
+  refreshKey: number;
+  lifecycleDate?: string | undefined;
+  onMutated: () => void;
+}) {
   const [reload, setReload] = useState(0);
-  const overview = useLoad((signal) => crm.customer(id, { signal }), [id, reload]);
+  const overview = useLoad((signal) => crm.customer(id, { signal }), [id, reload, refreshKey]);
   const [change, setChange] = useState<{ request: ChangeRequest; quote?: QuoteResult } | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [moveWarning, setMoveWarning] = useState<string | null>(null);
+
   const o = overview.data;
   if (!o) {
-    return overview.error ? <ErrorNote error={overview.error} /> : <p class="empty" role="status">Loading {id}…</p>;
+    return overview.error ? (
+      <ErrorNote error={overview.error} />
+    ) : (
+      <p class="empty" role="status">
+        Loading {id}…
+      </p>
+    );
   }
   const c = o.customer;
+  const triggerReload = () => {
+    setReload((n) => n + 1);
+    onMutated();
+  };
+
   return (
     <div data-testid="customer-360">
-      <Section id="customer" title={`${c.name} · ${c.id}`} aside={<Chip tone={toneOf(c.status)}>{humanize(c.status)}</Chip>}>
+      <Section
+        id="customer"
+        title={`${c.name} · ${c.id}`}
+        aside={
+          <span class="section-aside-row">
+            <Chip tone={toneOf(c.status)}>{humanize(c.status)}</Chip>
+            <button type="button" class="button button-small" data-testid="edit-customer-btn" onClick={() => setEditing(true)}>
+              <Icon name="edit" size={14} /> Edit / Move address
+            </button>
+          </span>
+        }
+      >
+        {moveWarning && (
+          <div class="move-warning" role="status" data-testid="move-warning">
+            <p>
+              <strong>Address move warning:</strong> {moveWarning}
+            </p>
+            <div class="row-actions">
+              <button
+                type="button"
+                class="button button-primary button-small"
+                onClick={() =>
+                  setChange({
+                    request: {
+                      customer_id: c.id,
+                      kind: "plan_change",
+                      target: "home_5g",
+                      reason: `Customer moved to PLZ ${c.postal_code ?? ""} without fibre coverage; switch to 5G Home.`,
+                    },
+                  })
+                }
+              >
+                Switch internet to 5G Home
+              </button>
+              <button type="button" class="button button-small" onClick={() => setMoveWarning(null)}>
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
         <dl class="facts">
           <Fact label="Segment" value={humanize(c.segment)} />
           <Fact label="Language" value={c.language.toUpperCase()} />
-          <Fact label="City" value={c.city} />
+          <Fact label="Address" value={[c.street, [c.postal_code, c.city].filter(Boolean).join(" ")].filter(Boolean).join(", ") || c.city} />
           <Fact label="Phone" value={c.phone} />
           <Fact label="Email" value={c.email} />
           <Fact label="IBAN (masked)" value={c.iban} />
@@ -134,17 +248,29 @@ function Overview({ id }: { id: string }) {
           </p>
         )}
       </Section>
-      <Contracts overview={o} />
+      <ContractsSection overview={o} onChanged={triggerReload} />
       <Quote overview={o} onPropose={(request, quote) => setChange({ request, quote })} />
       <Devices overview={o} onRequest={(request) => setChange({ request })} />
-      <Invoices overview={o} onRequest={(request) => setChange({ request })} />
+      <InvoicesSection overview={o} lifecycleDate={lifecycleDate} onRequest={(request) => setChange({ request })} onChanged={triggerReload} />
+      <TimelineSection customerId={c.id} refreshKey={reload + refreshKey} />
+      {editing && (
+        <EditCustomerDialog
+          overview={o}
+          onClose={() => setEditing(false)}
+          onSaved={(res) => {
+            setEditing(false);
+            setMoveWarning(res.move_warning ?? null);
+            triggerReload();
+          }}
+        />
+      )}
       {change && (
         <ChangeDialog
           request={change.request}
           quote={change.quote}
           onClose={(changed) => {
             setChange(null);
-            if (changed) setReload((n) => n + 1);
+            if (changed) triggerReload();
           }}
         />
       )}
@@ -161,53 +287,11 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Contracts({ overview }: { overview: CustomerOverview }) {
-  const b = overview.bundle;
-  return (
-    <Section
-      id="contracts"
-      title="Contracts"
-      aside={b ? `${b.name}: ${formatCHF(b.monthly_rappen)}/mo, saves ${formatCHF(b.discount_rappen)}/mo` : "No Kombi bundle"}
-    >
-      <TableBox label="Contracts table">
-        <table>
-          <caption class="visually-hidden">Contracts of {overview.customer.name}</caption>
-          <thead>
-            <tr>
-              <th scope="col">Product</th>
-              <th scope="col">Kind</th>
-              <th scope="col">Status</th>
-              <th scope="col">Minimum term ends</th>
-              <th scope="col">Bundle</th>
-              <th scope="col">Per month</th>
-            </tr>
-          </thead>
-          <tbody>
-            {overview.contracts.map((k) => (
-              <tr key={k.id}>
-                <th scope="row">
-                  {k.product} <span class="muted">{k.id}</span>
-                </th>
-                <td>{humanize(k.kind)}</td>
-                <td>
-                  <Chip tone={toneOf(k.status)}>{humanize(k.status)}</Chip>
-                </td>
-                <td>{k.min_term_end}</td>
-                <td>{b?.components.includes(k.id) ? b.name : "–"}</td>
-                <td>{formatCHF(k.monthly_rappen)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </TableBox>
-    </Section>
-  );
-}
-
 const BUNDLES = ["Kombi Duo", "Kombi Trio", "Kombi Quattro"] as const;
 const PLANS = [
   { id: "", label: "Keep current plans", kind: "" },
   { id: "fiber_10g", label: "Fiber 10G", kind: "internet" },
+  { id: "home_5g", label: "5G Home", kind: "internet" },
   { id: "mobile_europe_5g", label: "Mobile Europe 5G", kind: "mobile" },
   { id: "mobile_world_pro", label: "Mobile World Pro", kind: "mobile" },
   { id: "tv_plus_4k", label: "TV Plus 4K", kind: "tv" },
@@ -498,84 +582,6 @@ function DeviceCard({ device: d, customerId, onRequest }: { device: Device; cust
   );
 }
 
-function Invoices({ overview, onRequest }: { overview: CustomerOverview; onRequest: (r: ChangeRequest) => void }) {
-  const [invoice, setInvoice] = useState<string | null>(null);
-  const [amount, setAmount] = useState("20.00");
-  const [reason, setReason] = useState("");
-  const chosen = overview.invoices.find((i) => i.id === invoice);
-  const rappen = Math.round(Number(amount) * 100);
-  const valid = chosen && Number.isFinite(rappen) && rappen > 0 && reason.trim().length >= 5;
-  return (
-    <Section id="invoices" title="Invoices">
-      <TableBox label="Invoices table">
-        <table>
-          <caption class="visually-hidden">Invoices of {overview.customer.name}</caption>
-          <thead>
-            <tr>
-              <th scope="col">Invoice</th>
-              <th scope="col">Period</th>
-              <th scope="col">Due</th>
-              <th scope="col">Status</th>
-              <th scope="col">Amount</th>
-              <th scope="col">
-                <span class="visually-hidden">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {overview.invoices.map((i) => (
-              <tr key={i.id}>
-                <th scope="row">{i.id}</th>
-                <td>{i.period}</td>
-                <td>{i.due_date}</td>
-                <td>
-                  <Chip tone={toneOf(i.status)}>{humanize(i.status)}</Chip>
-                </td>
-                <td>{formatCHF(i.amount_rappen)}</td>
-                <td>
-                  <button type="button" class="button button-small" onClick={() => setInvoice(i.id)}>
-                    Request credit <span class="visually-hidden">on invoice {i.id}</span>
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </TableBox>
-      {chosen && (
-        <form
-          class="form-grid credit"
-          aria-label={`Credit on invoice ${chosen.id}`}
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!valid) return;
-            onRequest({ customer_id: overview.customer.id, kind: "credit", amount_rappen: rappen, target: chosen.id, reason: reason.trim() });
-          }}
-        >
-          <div>
-            <label for="credit-amount">Credit in CHF</label>
-            <input
-              id="credit-amount"
-              inputMode="decimal"
-              value={amount}
-              onInput={(e) => setAmount((e.currentTarget as HTMLInputElement).value)}
-            />
-          </div>
-          <div class="grow">
-            <label for="credit-reason">Reason (required)</label>
-            <input id="credit-reason" value={reason} onInput={(e) => setReason((e.currentTarget as HTMLInputElement).value)} />
-          </div>
-          <div>
-            <button type="submit" class="button button-primary" disabled={!valid}>
-              Request credit of {Number.isFinite(rappen) ? formatCHF(rappen) : "–"}
-            </button>
-          </div>
-        </form>
-      )}
-    </Section>
-  );
-}
-
 /**
  * The change as a modal: request → draft (or escalation, or denial) with its
  * trace → confirm → receipt with the audit position.
@@ -632,7 +638,9 @@ export function ChangeDialog({
 
   return (
     <dialog ref={dialog} class="dialog" aria-labelledby="change-title" onClose={finish} data-testid="change-dialog">
-      <h2 id="change-title">{humanize(request.kind)} for {request.customer_id}</h2>
+      <h2 id="change-title">
+        {humanize(request.kind)} for {request.customer_id}
+      </h2>
       {busy && !draft && <p role="status">Asking the CRM…</p>}
       <ErrorNote error={error} />
       {draft && (

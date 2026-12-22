@@ -2,7 +2,8 @@
 node_modules/
 /dist/
 *.ndjson
-coverage.*
+coverage.out
+coverage.html
 *.test
 .DS_Store
 .env

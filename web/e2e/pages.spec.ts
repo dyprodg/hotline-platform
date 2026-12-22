@@ -36,6 +36,11 @@ const PAGES: PageCase[] = [
     },
   },
   {
+    path: "/catalog",
+    heading: "Catalog studio",
+    ready: (page) => expect(page.getByTestId("catalog-products").locator("tbody tr").first()).toBeVisible(),
+  },
+  {
     path: "/queues",
     heading: "Second-level queue",
     ready: (page) => expect(page.getByTestId("cases").locator("tbody tr").first()).toBeVisible(),
@@ -67,6 +72,11 @@ const PAGES: PageCase[] = [
     open: async (page) => {
       for (const summary of await page.getByText("Show as table").all()) await summary.click();
     },
+  },
+  {
+    path: "/admin/users",
+    heading: "Accounts and governance",
+    ready: (page) => expect(page.getByTestId("role-matrix")).toBeVisible(),
   },
 ];
 
@@ -125,18 +135,20 @@ test("every page loads as its own chunk and keeps the shell small", async ({ pag
   page.on("request", (r) => r.resourceType() === "script" && scripts.push(new URL(r.url()).pathname));
   await page.goto("/");
   await expect(page.getByTestId("offered")).toHaveText(/\d/);
-  expect(scripts.some((s) => /\/(flow|crm|queues|agents|calllab|report)-/.test(s))).toBe(false);
+  expect(scripts.some((s) => /\/(flow|crm|catalog|queues|agents|calllab|report|admin|cmdk)-/.test(s))).toBe(false);
   for (const [label, heading] of [
     ["Flow", "Traffic flow"],
     ["CRM", "Customer 360"],
+    ["Catalog", "Catalog studio"],
     ["2nd Level", "Second-level queue"],
     ["Agents", "Agents and permissions"],
     ["Call Lab", "Call Lab"],
+    ["Admin", "Accounts and governance"],
   ] as const) {
     await page.getByRole("link", { name: label, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
   }
-  await expect.poll(() => scripts.filter((s) => /\/(flow|crm|queues|agents|calllab)-/.test(s)).length).toBe(5);
+  await expect.poll(() => scripts.filter((s) => /\/(flow|crm|catalog|queues|agents|calllab|admin)-/.test(s)).length).toBe(7);
 });
 
 test("sends the security headers", async ({ request }) => {
