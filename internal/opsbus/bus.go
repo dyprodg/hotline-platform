@@ -54,6 +54,7 @@ func WithClock(now func() time.Time) Option {
 type Bus struct {
 	mu        sync.RWMutex
 	ringSize  int
+	ringCap   uint64
 	subBuffer int
 	now       func() time.Time
 
@@ -74,6 +75,10 @@ func New(opts ...Option) *Bus {
 	for _, opt := range opts {
 		opt(b)
 	}
+	if b.ringSize <= 0 {
+		b.ringSize = DefaultRingSize
+	}
+	b.ringCap = uint64(b.ringSize) // #nosec G115 -- guarded positive above
 	b.ring = make([]api.DeltaBatch, b.ringSize)
 	return b
 }
@@ -143,7 +148,7 @@ func (b *Bus) Publish(events ...api.OpsEvent) api.DeltaBatch {
 		Time:   b.now(),
 		Events: evCopy,
 	}
-	b.ring[b.seq%uint64(b.ringSize)] = batch
+	b.ring[b.seq%b.ringCap] = batch
 
 	for id, sub := range b.subs {
 		filtered, ok := filterBatch(batch, sub.topics)
@@ -187,7 +192,7 @@ func (b *Bus) Subscribe(ctx context.Context, lastEventID uint64, topics []string
 	} else if lastEventID < b.seq {
 		missed := make([]api.DeltaBatch, 0, b.seq-lastEventID)
 		for seq := lastEventID + 1; seq <= b.seq; seq++ {
-			batch := b.ring[seq%uint64(b.ringSize)]
+			batch := b.ring[seq%b.ringCap]
 			if batch.Seq != seq {
 				snapshotRequired = true
 				break
@@ -227,10 +232,10 @@ func (b *Bus) oldestSeqLocked() (uint64, bool) {
 	if b.seq == 0 {
 		return 0, false
 	}
-	if b.seq <= uint64(b.ringSize) {
+	if b.seq <= b.ringCap {
 		return 1, true
 	}
-	return b.seq - uint64(b.ringSize) + 1, true
+	return b.seq - b.ringCap + 1, true
 }
 
 func (b *Bus) removeSub(id uint64, dropped bool) {
