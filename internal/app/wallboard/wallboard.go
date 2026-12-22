@@ -75,7 +75,7 @@ func FromEnv(c *platform.Config) Config {
 		ElevenLabsAPIKeyFile:        c.String("ELEVENLABS_API_KEY_FILE", ""),
 		ElevenLabsAgentL1ID:         c.String("ELEVENLABS_AGENT_L1_ID", defaultElevenLabsAgentL1ID),
 		ElevenLabsAgentL2ID:         c.String("ELEVENLABS_AGENT_L2_ID", defaultElevenLabsAgentL2ID),
-		ElevenLabsCallerAgentID:     c.String("ELEVENLABS_AGENT_CALLER_ID", ""),
+		ElevenLabsCallerAgentID:     c.String("ELEVENLABS_AGENT_CALLER_ID", defaultElevenLabsCallerAgentID),
 		ElevenLabsWebhookSecretFile: c.String("ELEVENLABS_WEBHOOK_SECRET_FILE", ""),
 	}
 }

@@ -16,9 +16,10 @@ import (
 )
 
 const (
-	defaultElevenLabsBaseURL   = "https://api.elevenlabs.io"
-	defaultElevenLabsAgentL1ID = "agent_3501maez09pzfnkbzdp0rganpv8g"
-	defaultElevenLabsAgentL2ID = "agent_1801maeyzh4we7esmsq9qg31begn"
+	defaultElevenLabsBaseURL       = "https://api.elevenlabs.io"
+	defaultElevenLabsAgentL1ID     = "agent_3501maez09pzfnkbzdp0rganpv8g"
+	defaultElevenLabsAgentL2ID     = "agent_1801maeyzh4we7esmsq9qg31begn"
+	defaultElevenLabsCallerAgentID = "agent_6901mafkb50sek3r65ss7zwyc4fa"
 
 	voiceTimeout        = 10 * time.Second
 	voiceMaxBody        = 4 << 10
@@ -62,7 +63,10 @@ func (s *Service) resolveVoiceAgent(kind string) string {
 		}
 		return defaultElevenLabsAgentL2ID
 	case "caller":
-		return strings.TrimSpace(s.cfg.ElevenLabsCallerAgentID)
+		if s.cfg.ElevenLabsCallerAgentID != "" {
+			return strings.TrimSpace(s.cfg.ElevenLabsCallerAgentID)
+		}
+		return defaultElevenLabsCallerAgentID
 	default:
 		if s.cfg.ElevenLabsAgentL1ID != "" {
 			return s.cfg.ElevenLabsAgentL1ID

@@ -94,6 +94,19 @@ wallboardApi:
     # Reverse proxies in front that append to X-Forwarded-For. The login
     # rate limit counts the address the outermost one saw. 0: peer address.
     proxyHops: 0
+  # Optional ElevenLabs live voice calling (internal/app/wallboard/voice.go).
+  # Off by default: without the Secret, /voice and /workspace run in zero-cost
+  # simulator mode and /api/v1/voice/webhook returns 503.
+  voice:
+    enabled: false
+    # Secret with the keys "api-key" and "webhook-secret".
+    secretName: hotline-elevenlabs
+    # Directory in this chart with elevenlabs.sealed.yaml. Empty: the Secret
+    # is created out-of-band.
+    sealedDir: ""
+    agentL1Id: "agent_3501maez09pzfnkbzdp0rganpv8g"
+    agentL2Id: "agent_1801maeyzh4we7esmsq9qg31begn"
+    agentCallerId: "agent_6901mafkb50sek3r65ss7zwyc4fa"
 
 # Telco CRM and MCP server (docs/adr/0008-telco-crm-mcp.md). Port 8080 is
 # internal (only wallboard-api reaches it, at /api/v1/crm/), port 8090 serves
