@@ -1,0 +1,404 @@
+/* /voice — Live AI Voice Studio (Nina L1 -> Alexander L2).
+   Imported ONLY inside web/src/voice/index.tsx so Vite code-splits it out of the shell. */
+
+.voice-shell {
+  display: grid;
+  gap: 1.25rem;
+}
+
+/* Top Call & FinOps Ticker Header */
+.voice-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--ink);
+  background: var(--surface);
+}
+
+.voice-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.voice-agent-switch {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+}
+
+.voice-agent-btn {
+  min-height: 2.35rem;
+  padding: 0.3rem 0.75rem;
+  border: 0;
+  background: var(--page);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.voice-agent-btn + .voice-agent-btn {
+  border-left: 1px solid var(--line-strong);
+}
+
+.voice-agent-btn[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--page);
+}
+
+.voice-start-btn {
+  border-color: var(--good);
+  background: var(--good);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.voice-end-btn {
+  border-color: var(--accent-ink);
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+/* Audio Level Equalizer */
+.voice-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 0.2rem;
+  height: 1.5rem;
+  padding: 0 0.25rem;
+}
+
+.voice-eq-bar {
+  width: 0.25rem;
+  height: 0.35rem;
+  background: var(--line-strong);
+}
+
+.voice-eq-live .voice-eq-bar {
+  background: var(--good);
+  animation: voice-wave 0.9s ease-in-out infinite alternate;
+}
+
+.voice-eq-live .voice-eq-bar:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.voice-eq-live .voice-eq-bar:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+.voice-eq-live .voice-eq-bar:nth-child(4) {
+  animation-delay: 0.45s;
+}
+
+.voice-eq-live .voice-eq-bar:nth-child(5) {
+  animation-delay: 0.2s;
+}
+
+@keyframes voice-wave {
+  from {
+    height: 0.3rem;
+  }
+  to {
+    height: 1.4rem;
+  }
+}
+
+/* Live Cost Ticker */
+.voice-ticker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  background: var(--page);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-ticker-primary {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.voice-mode-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--answered);
+  background: var(--surface);
+  font-size: 0.875rem;
+}
+
+.voice-mode-live {
+  border-left-color: var(--good);
+}
+
+.voice-mode-tripped {
+  border-left-color: var(--accent);
+}
+
+/* Mission Control Grid */
+.voice-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (max-width: 60rem) {
+  .voice-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.voice-stack {
+  display: grid;
+  gap: 1rem;
+}
+
+.voice-panel {
+  display: grid;
+  gap: 0.875rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--ink);
+  background: var(--surface);
+}
+
+.voice-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Transcript */
+.voice-transcript {
+  display: grid;
+  gap: 0.75rem;
+  max-height: 29rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+}
+
+.voice-msg {
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--line);
+  background: var(--page);
+}
+
+.voice-msg-caller {
+  margin-left: 2rem;
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+
+.voice-msg-l1 {
+  margin-right: 2rem;
+  border-left: 3px solid var(--answered);
+}
+
+.voice-msg-l2 {
+  margin-right: 2rem;
+  border-left: 3px solid var(--good);
+}
+
+.voice-msg-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.3rem;
+  font-size: 0.75rem;
+  color: var(--ink-2);
+}
+
+.voice-msg-who {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.voice-msg-metrics {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.voice-transfer-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px dashed var(--good);
+  background: var(--surface);
+  color: var(--good);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.voice-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.voice-prompt-btn {
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--line-strong);
+  background: var(--page);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.75rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.voice-prompt-btn:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--hover);
+}
+
+.voice-composer {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.voice-composer input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: inherit;
+}
+
+/* Tool Feed & SSE Stream */
+.voice-feed {
+  display: grid;
+  gap: 0.625rem;
+  max-height: 21rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.voice-tool-item {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--line);
+  background: var(--page);
+}
+
+.voice-tool-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem;
+}
+
+.voice-json-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.5rem;
+  margin-top: 0.375rem;
+}
+
+.voice-json-grid pre {
+  margin: 0.25rem 0 0;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  overflow-x: auto;
+  max-height: 11rem;
+  font-size: 0.75rem;
+}
+
+.voice-sse-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.voice-sse-pill {
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--line);
+  background: var(--page);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.75rem;
+}
+
+.voice-sse-anomaly {
+  border-color: var(--accent-ink);
+  color: var(--accent-ink);
+}
+
+/* Auto-Synced Customer 360 */
+.voice-360-list {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.voice-360-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--line);
+  background: var(--page);
+}
+
+.voice-summary-note {
+  padding: 0.625rem 0.875rem;
+  border-left: 3px solid var(--good);
+  background: var(--surface);
+  font-size: 0.875rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-eq-live .voice-eq-bar {
+    animation: none;
+    height: 0.85rem;
+  }
+}

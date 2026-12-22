@@ -93,8 +93,10 @@ type Service struct {
 	authFails *ipLimiter
 	writes    *bucket
 	labSlots  chan struct{}
-	// hashSlots bounds concurrent Argon2id hashes (19 MiB each).
 	hashSlots chan struct{}
+	roleplay  *omni.RoleplayStore
+	finops    *omni.FinOpsStore
+	voice     *voiceSessionStore
 }
 
 // observer turns engine updates into metrics.
@@ -145,6 +147,10 @@ func New(cfg Config, log *slog.Logger, reg prometheus.Registerer, ready *platfor
 	if err != nil {
 		return nil, err
 	}
+	var omniClock omni.Clock
+	if cfg.Clock != nil {
+		omniClock = cfg.Clock
+	}
 	s := &Service{
 		cfg: cfg, log: log, ready: ready, metrics: m, eng: eng, journal: j,
 		inbox:     omni.NewInboxStore(cfg.Clock),
@@ -156,6 +162,9 @@ func New(cfg Config, log *slog.Logger, reg prometheus.Registerer, ready *platfor
 		writes:    newBucket(60, 20),
 		labSlots:  make(chan struct{}, 4),
 		hashSlots: make(chan struct{}, 2),
+		roleplay:  omni.NewRoleplayStore(omniClock),
+		finops:    omni.NewFinOpsStore(omniClock),
+		voice:     newVoiceSessionStore(),
 	}
 	s.tokens.reload(eng)
 	seq, head := eng.Head()
@@ -226,7 +235,11 @@ func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+		limit := int64(maxBody)
+		if r.URL.Path == "/v1/internal/voice/webhook" || r.URL.Path == "/v1/finops/webhook/simulate" {
+			limit = 1 << 20
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
 	})
 }

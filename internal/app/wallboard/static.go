@@ -21,7 +21,7 @@ import (
 // it does not allow eval() of JavaScript. DuckDB runs single-threaded, so no
 // cross-origin isolation (COOP/COEP) is needed.
 const webCSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; " +
-	"style-src 'self'; img-src 'self' data:; connect-src 'self'; " +
+	"style-src 'self'; img-src 'self' data:; connect-src 'self' wss://api.elevenlabs.io; " +
 	"base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 // pages are the client-side routes; each one is answered with index.html.
@@ -133,7 +133,7 @@ func (s static) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy", webCSP)
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
-	h.Set("Permissions-Policy", "camera=(), geolocation=(), microphone=()")
+	h.Set("Permissions-Policy", "camera=(), geolocation=(), microphone=(self)")
 	h.Set("Content-Type", a.contentType)
 
 	file, tag := a.file, a.etag

@@ -32,6 +32,9 @@ export const ROUTES: readonly Route[] = [
   { path: "/agents", label: "Agents", title: "Agents and permissions", crm: true, load: () => import("./agents/index.tsx") },
   { path: "/call-lab", label: "Call Lab", title: "Call Lab", crm: true, load: () => import("./calllab/index.tsx") },
   { path: "/wfm", label: "WFM", title: "Workforce management", crm: true, load: () => import("./wfm/index.tsx") },
+  { path: "/workspace", label: "Desk", title: "Agent Desktop", crm: true, load: () => import("./desk/index.tsx") },
+  { path: "/voice", label: "Voice", title: "Live Voice Studio", load: () => import("./voice/index.tsx") },
+  { path: "/finops", label: "FinOps", title: "AI FinOps & Governance", load: () => import("./finops/index.tsx") },
   { path: "/report", label: "Report", title: "Report", load: () => import("./report/index.tsx") },
   {
     path: "/admin/users",
