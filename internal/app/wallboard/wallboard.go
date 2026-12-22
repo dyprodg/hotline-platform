@@ -74,7 +74,8 @@ type Service struct {
 	log   *slog.Logger
 	ready *platform.Ready
 	web   static
-	auth  *Auth // nil: no login
+	auth  *Auth        // nil: no login
+	mon   *promMonitor // nil: no Prometheus configured
 
 	mu      sync.Mutex
 	latest  []byte
@@ -86,8 +87,8 @@ type Service struct {
 	responses    *prometheus.CounterVec
 }
 
-// New returns a service. It fails only when the login is configured but its
-// files are missing or invalid.
+// New returns a service. It fails when the login or Prometheus URL is
+// configured with missing or invalid values.
 func New(cfg Config, log *slog.Logger, reg prometheus.Registerer, ready *platform.Ready) (*Service, error) {
 	s := &Service{
 		cfg: cfg, log: log, ready: ready,
@@ -110,6 +111,13 @@ func New(cfg Config, log *slog.Logger, reg prometheus.Registerer, ready *platfor
 		return nil, err
 	}
 	s.auth = auth
+	if cfg.PrometheusURL != "" {
+		mon, err := newPromMonitor(cfg.PrometheusURL, log)
+		if err != nil {
+			return nil, fmt.Errorf("PROMETHEUS_URL: %w", err)
+		}
+		s.mon = mon
+	}
 	web, err := loadStatic(cfg.WebDir)
 	if err != nil {
 		log.Error("front end unavailable, serving the API only", "err", err)

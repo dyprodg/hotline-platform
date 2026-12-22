@@ -16,7 +16,7 @@ Legend: ✅ done · 🔨 in progress · ⬜ open
 | CLI (`run`, `check`, `validate`, `schema`) | ✅ done | Run and check round trip; check fails on broken events |
 | Container image (distroless, non-root) | ✅ done | CI builds the image and runs it as a smoke test. Not tested on a server yet |
 | CI pipeline (lint, race tests, scenarios, govulncheck, gitleaks, CodeQL) | ✅ done | Runs on every push and pull request |
-| Repository protection (protected `main`, secret scanning, Dependabot, read-only Actions token) | ✅ done | Applied with `scripts/repo-settings.sh`: pull request, linear history and eight green checks required on `main`. The script now also requires `Web`; ⬜ owner: run it once after stage 6 is merged |
+| Repository protection (protected `main`, secret scanning, Dependabot, read-only Actions token) | ✅ done | Applied with `scripts/repo-settings.sh`: pull request, linear history and all nine required checks (`Lint`, `Test`, `Scenarios`, `Security`, `Container`, `Kubernetes`, `AWS`, `Web`, `Analyze Go`) on `main` |
 
 ## Stage 2: Services on Kubernetes (pull requests #2 and #3)
 
@@ -66,7 +66,7 @@ test named here.
 | Accessibility and performance | ✅ done (#8) | axe with no violations on both pages, light and dark, desktop and phone, and in the offline state. Lighthouse budgets: performance ≥ 0.9, accessibility, best practices and SEO 1.0, CLS ≤ 0.05 |
 | Front end on the server | ⬜ with the next digest bump and the owner's proxy block | `scripts/e2e-k3d.sh` and `scripts/smoke-compose.sh` require the pages and the sample from the image |
 
-## Stage 6: Access and monitoring
+## Stage 6: Access and monitoring (pull request #11)
 
 Design: [ADR 0007](adr/0007-access.md) for AWS access,
 [docs/monitoring.md](monitoring.md) for metrics, alerts and runbooks. Login
@@ -74,61 +74,60 @@ setup on the server: [Dashboard login](../deploy/orion/README.md#dashboard-login
 
 | Item | Status | How it is tested |
 | --- | --- | --- |
-| Login for the dashboards: Argon2id passwords, HMAC-signed session cookie (HttpOnly, SameSite=Lax, Secure, `__Host-`), expiry, logout, per-address rate limit, cross-origin check; health, readiness and metrics stay on the ops port | 🔨 PR open | `internal/app/wallboard/auth_test.go`: API 401 and page redirect without a session, cookie flags, wrong password, expiry, tampered cookies, key rotation (old session valid while the previous key is listed, rejected once it is dropped), password change ends sessions, logout, 429 with `Retry-After` (also behind proxies), cross-origin refusal, open-redirect guard. Playwright (`login.spec.ts`) against the real handler with the login on: redirect, axe on the login page light and dark, error state, sign in and out, an ended session returns to the login. Login off: all earlier tests unchanged |
-| Login secrets sealed and rotated like the NATS keys | 🔨 PR open | `TestSealDashboardLogin`: sealed and decrypted with a throwaway key, nothing in plaintext, unchanged input not resealed, two-step key rotation. CI renders the chart with the login on and requires it to refuse a missing sealed Secret |
+| Login for the dashboards: Argon2id passwords, HMAC-signed session cookie (HttpOnly, SameSite=Lax, Secure, `__Host-`), expiry, logout, per-address rate limit, cross-origin check; health, readiness and metrics stay on the ops port | ✅ done (#11) | `internal/app/wallboard/auth_test.go`: API 401 and page redirect without a session, cookie flags, wrong password, expiry, tampered cookies, key rotation (old session valid while the previous key is listed, rejected once it is dropped), password change ends sessions, logout, 429 with `Retry-After` (also behind proxies), cross-origin refusal, open-redirect guard. Playwright (`login.spec.ts`) against the real handler with the login on: redirect, axe on the login page light and dark, error state, sign in and out, an ended session returns to the login. Login off: all earlier tests unchanged |
+| Login secrets sealed and rotated like the NATS keys | ✅ done (#11) | `TestSealDashboardLogin`: sealed and decrypted with a throwaway key, nothing in plaintext, unchanged input not resealed, two-step key rotation. CI renders the chart with the login on and requires it to refuse a missing sealed Secret |
 | Login on the server | ⬜ owner only: off in `values-orion.yaml` until the secrets bootstrap, `DASHBOARD_*` secrets and the proxy block | Sign in through the public host; a wrong password from outside is logged with the real client address |
-| AWS Organization guardrails (SCPs), IAM Identity Center permission sets (read-only PT4H, operator PT1H), time-limited elevation with an Object Lock audit log | 🔨 PR open, never applied | `terraform validate` and 14 `terraform test` runs with a mocked provider in the `AWS` job: SCP statements, session limits (longer ones rejected), no AdministratorAccess, only read-only assigned permanently, audit bucket in compliance mode with KMS and versioning, table encrypted with point-in-time recovery, no `*` principal, elevated role at most one hour and only for the executor |
-| Request, approval, expiry, audit log | 🔨 PR open (simulated) | `internal/access`: request to approval to grant to expiry, self-approval and non-approvers refused, over-long requests refused, pending requests lapse, early revoke, hash-chained audit log detects edits, inserts, removals and reordering |
+| AWS Organization guardrails (SCPs), IAM Identity Center permission sets (read-only PT4H, operator PT1H), time-limited elevation with an Object Lock audit log | ✅ done (#11, validated only, never applied) | `terraform validate` and 14 `terraform test` runs with a mocked provider in the `AWS` job: SCP statements, session limits (longer ones rejected), no AdministratorAccess, only read-only assigned permanently, audit bucket in compliance mode with KMS and versioning, table encrypted with point-in-time recovery, no `*` principal, elevated role at most one hour and only for the executor |
+| Request, approval, expiry, audit log | ✅ done (#11, simulated) | `internal/access`: request to approval to grant to expiry, self-approval and non-approvers refused, over-long requests refused, pending requests lapse, early revoke, hash-chained audit log detects edits, inserts, removals and reordering |
 | AWS access in a real account | ⬜ owner only: needs the AWS-account decision | Apply the module, request and approve elevation once, find each step in the audit bucket |
-| Metrics on the event stream (lag, dead letters, contacts by outcome, logins, HTTP status) | 🔨 PR open | `TestRulesUseRealMetrics` builds every service and requires every metric a rule uses to be exported |
-| Alerts: no events, dead letters, backlog, outage surge, abandon rate, service level, target down or missing, wallboard 5xx, login rate limit | 🔨 PR open | `TestAlertsFireOnPlantedIncidents` (CI `Test` job, promtool from the pinned Prometheus module): the normal week raises no alert; for ten planted incidents (grid outage and billing run from the scenarios, eight more on top of the normal week) nothing fires before the start and exactly the expected alert fires within its stated time. Every alert needs a runbook entry and an incident |
-| Prometheus on the server | ⬜ owner decision: not installed by default (8 GiB budget); rules ship with the chart, off by default | `helm template` with `monitoring.rules.enabled` passes kubeconform; `promtool check config` on `deploy/monitoring/prometheus.yaml` |
+| Metrics on the event stream (lag, dead letters, contacts by outcome, logins, HTTP status) | ✅ done (#11) | `TestRulesUseRealMetrics` builds every service and requires every metric a rule uses to be exported |
+| Alerts: no events, dead letters, backlog, outage surge, abandon rate, service level, target down or missing, wallboard 5xx, login rate limit | ✅ done (#11) | `TestAlertsFireOnPlantedIncidents` (CI `Test` job, promtool from the pinned Prometheus module): the normal week raises no alert; for ten planted incidents (grid outage and billing run from the scenarios, eight more on top of the normal week) nothing fires before the start and exactly the expected alert fires within its stated time. Every alert needs a runbook entry and an incident |
+| Prometheus on the server | ⬜ owner decision: manifests ready in stage 8 (#13), not applied on the server without approval | `helm template` with `monitoring.rules.enabled` passes kubeconform; `promtool check config` on `deploy/monitoring/prometheus.yaml`; live k3d scrape in `checks-monitoring.sh` |
 
-## Stage 7: Telco CRM and MCP server (worktree A)
+## Stage 7: Telco CRM and MCP server (pull request #15)
 
 Design: [ADR 0008](adr/0008-telco-crm-mcp.md). Contract:
-`internal/telco/api`. Owner of this table: `feat/v2-crm-mcp`.
+`internal/telco/api`.
 
 | Item | Status | How it is tested |
 | --- | --- | --- |
-| CRM domain of HelvetiaTel AG: 20 customers, Kombi bundles, devices with diagnostics and remote actions, invoices and credits, five agent profiles | 🔨 PR open | `internal/telco`: pricing table tests (Duo, Trio with free Mesh Pod, Quattro, Family Advantage); seed is deterministic, synthetic and uses the fixture ids; remote actions resolve exactly the faults they fix; `TestEveryContractRouteAnswers` decodes every REST answer strictly into the contract types |
-| Policy trace, drafts with confirmation, four-eyes rule, level-2 limits for the voice AI | 🔨 PR open | `TestEvaluateChange`, `TestEvaluateDecisionFourEyes`, `TestFourEyesOverREST`: approver = requester refused; the level-2 AI refused above CHF 100 and for SIM swap, cancellation, optical dispatch; only the drafting agent confirms, within 15 minutes |
-| Hash-chained JSONL journal (fsync, torn-line repair, verification) | 🔨 PR open | `TestJournalFlippedByteFailsAtThatSeq` (fails at exactly seq 3), torn-line and restart tests; `TestReplayRebuildsTheSameState` and `TestJournalAcrossRestart` require identical state and head; k3d hook deletes the pod (same head when a volume is mounted, a valid fresh chain with `emptyDir` in CI) |
-| MCP server on port 8090: 14 tools, SHA-256 bearer tokens, origin check, rate limit | 🔨 PR open | Golden `tools/list` per token and golden JSON-RPC transcripts in `internal/app/crm/testdata/mcp`; strict schema validation with `jsonschema/v6`; 401, 403, 429 and token rotation tests; smoke and k3d hooks call `initialize`, `tools/list` and denied calls |
-| Hardened proxy in wallboard-api | 🔨 PR open | `crmproxy_test.go`: header scrubbing, browser host kept for the cross-origin check, path guard (dot segments, encoded slash and backslash), 64 KiB body limit, SSE pass-through against the real service |
-| Call Lab: five deterministic scenarios on a copy-on-write fork (plus `tv_box_freeze`) | 🔨 PR open | `TestCallLabScenarios`: same transcript on every run, golden transcripts, shared state and journal unchanged afterwards, events reach the live stream |
-| ElevenLabs blueprints (no credits used) | 🔨 PR open | `TestBlueprintParity` against the server's tool registry and token split; `TestBlueprintsHoldNoSecrets`; no call to ElevenLabs anywhere |
+| CRM domain of HelvetiaTel AG: 20 customers, Kombi bundles, devices with diagnostics and remote actions, invoices and credits, five agent profiles | ✅ done (#15) | `internal/telco`: pricing table tests (Duo, Trio with free Mesh Pod, Quattro, Family Advantage); seed is deterministic, synthetic and uses the fixture ids; remote actions resolve exactly the faults they fix; `TestEveryContractRouteAnswers` decodes every REST answer strictly into the contract types |
+| Policy trace, drafts with confirmation, four-eyes rule, level-2 limits for the voice AI | ✅ done (#15) | `TestEvaluateChange`, `TestEvaluateDecisionFourEyes`, `TestFourEyesOverREST`: approver = requester refused; the level-2 AI refused above CHF 100 and for SIM swap, cancellation, optical dispatch; only the drafting agent confirms, within 15 minutes |
+| Hash-chained JSONL journal (fsync, torn-line repair, verification) | ✅ done (#15) | `TestJournalFlippedByteFailsAtThatSeq` (fails at exactly seq 3), torn-line and restart tests; `TestReplayRebuildsTheSameState` and `TestJournalAcrossRestart` require identical state and head; k3d hook deletes the pod (same head when a volume is mounted, a valid fresh chain with `emptyDir` in CI) |
+| MCP server on port 8090: 14 tools, SHA-256 bearer tokens, origin check, rate limit | ✅ done (#15) | Golden `tools/list` per token and golden JSON-RPC transcripts in `internal/app/crm/testdata/mcp`; strict schema validation with `jsonschema/v6`; 401, 403, 429 and token rotation tests; smoke and k3d hooks call `initialize`, `tools/list` and denied calls |
+| Hardened proxy in wallboard-api | ✅ done (#15) | `crmproxy_test.go`: header scrubbing, browser host kept for the cross-origin check, path guard (dot segments, encoded slash and backslash), 64 KiB body limit, SSE pass-through against the real service |
+| Call Lab: five deterministic scenarios on a copy-on-write fork (plus `tv_box_freeze`) | ✅ done (#15) | `TestCallLabScenarios`: same transcript on every run, golden transcripts, shared state and journal unchanged afterwards, events reach the live stream |
+| ElevenLabs blueprints (no credits used) | ✅ done (#15) | `TestBlueprintParity` against the server's tool registry and token split; `TestBlueprintsHoldNoSecrets`; no call to ElevenLabs anywhere |
 
-## Stage 8: In-cluster Prometheus monitoring (worktree B)
+## Stage 8: In-cluster Prometheus monitoring (pull request #13)
 
-Owner of this table: `feat/v2-monitoring`. Installing it on the server waits
-for the owner.
+Installing on the server waits for the owner.
 
 | Item | Status | How it is tested |
 | --- | --- | --- |
-| Prometheus manifests (pinned by digest, ClusterIP only, namespaced Role, ingress-only policy, 384Mi cap) | 🔨 PR open | `TestInClusterPrometheusIsLocked`; `TestRulesShippedToTheInClusterPrometheus` (ConfigMap = `deploy/monitoring/`, checksum); `TestRulesLoadInTheInClusterPrometheus` (`promtool check config`, 30 s and 5 s); kubeconform; k3d hook `checks-monitoring.sh` requires every target `up`, both rule groups loaded and port 9090 closed to other pods |
-| CRM, level-2 and MCP alert rules | 🔨 PR open | `TestAlertsFireOnPlantedIncidents`: 7 new planted incidents, including "crm-service off fires nothing"; `TestRulesUseRealMetrics` against `crm.New` |
-| `/api/v1/monitoring/status`: reduced summary, fixed upstream paths, 2 s timeout, 10 s cache | 🔨 PR open | `monitoring_test.go` (`-race`) against a fake Prometheus: timeout, 5xx, bad JSON, redirect, cache, concurrent requests, no passthrough; k3d hook requires the targets in the summary |
+| Prometheus manifests (pinned by digest, ClusterIP only, namespaced Role, ingress-only policy, 384Mi cap) | ✅ done (#13) | `TestInClusterPrometheusIsLocked`; `TestRulesShippedToTheInClusterPrometheus` (ConfigMap = `deploy/monitoring/`, checksum); `TestRulesLoadInTheInClusterPrometheus` (`promtool check config`, 30 s and 5 s); `kubeconform` in CI; k3d hook `checks-monitoring.sh` requires every target `up`, both rule groups loaded and port 9090 closed to other pods |
+| CRM, level-2 and MCP alert rules | ✅ done (#13) | `TestAlertsFireOnPlantedIncidents`: 7 new planted incidents (18 total), including "crm-service off fires nothing"; `TestRulesUseRealMetrics` against `crm.New` |
+| `/api/v1/monitoring/status`: reduced summary, fixed upstream paths, 2 s timeout, 10 s cache | ✅ done (#13) | `monitoring_test.go` (`-race`) against a fake Prometheus: startup URL validation, timeout, 5xx, bad JSON, redirect, cache, concurrent requests, no passthrough; k3d hook requires the targets in the summary |
 | Prometheus on the server | ⬜ owner decision | `deploy/orion/monitoring.sh` (`TestMonitoringShRendersTheManifests`) and `deploy/orion/argocd-monitoring.yaml`, tested in k3d only; nothing applied on the server |
 
-## Stage 9: Live traffic flow and operations workspace UI (worktree C)
+## Stage 9: Live traffic flow and operations workspace UI (pull request #14)
 
-Owner of this table: `feat/v2-workspace-ui`. Routes: `/`, `/wallboard`,
-`/flow`, `/crm`, `/queues`, `/agents`, `/call-lab`, `/report`.
-
-| Item | Status | How it is tested |
-| --- | --- | --- |
-| Route-split workspace shell (≤ 18 kB gz), persona selector, typed CRM client | 🔨 in progress | `scripts/budget.ts` fails `npm run build` above 18 kB (shell) or 8 kB (`/flow`); `crm-api.test.ts`; `pages.spec.ts` checks that each page is its own chunk |
-| `/` wallboard with the Erlang C AI-deflection slider and active alerts | 🔨 in progress | `erlang.test.ts` golden values from `internal/kpi`; `workspace.spec.ts` |
-| `/flow` Canvas particle view with table fallback and reduced motion | 🔨 in progress | `flow.test.ts` (step reducer, 600-particle cap); Playwright and axe light, dark, phone (375 px); Lighthouse on `/flow` |
-| `/crm`, `/queues` (level-2 console, audit chain check), `/agents`, `/call-lab` | 🔨 in progress | `workspace.test.tsx` against the contract fixtures; Playwright and axe on every route; Lighthouse on `/crm` and `/call-lab`; `smoke-compose.d/checks-web.sh` |
-| Recorded demo (`demo.spec.ts`, video in the `web-reports` artifact) | 🔨 in progress | Playwright project `demo` with `video: on`, in the `Web` job on every build |
-
-## Stage 10: Integration and release
+Routes: `/`, `/wallboard`, `/flow`, `/crm`, `/queues`, `/agents`,
+`/call-lab`, `/report`.
 
 | Item | Status | How it is tested |
 | --- | --- | --- |
-| Contracts and stubs: `internal/telco/api`, stub `crm-service`, proxy and monitoring routes, all page routes, chart keys, hook runners in the end-to-end scripts | 🔨 PR open | `fixtures_test.go` decodes every fixture strictly; `crm_test.go` answers every contract route and the MCP handshake; the compose smoke test and the k3d job reach the stub through wallboard-api and the network policy; `TestOrionPinsCRMServiceOnlyWhenEnabled` |
-| Merge A, C, B in that order, each with all required checks green | ⬜ open | CI on every merge |
-| Documentation (`HANDOFF.md`, `README.md`, `architecture.md`) | ⬜ open | Review |
-| crm-service on the server | ⬜ owner only: release, digest bump with `crmService.enabled`, dashboard login before `publicWrites`, proxy block for https | `/mcp` answers `initialize` through the public host |
+| Route-split workspace shell (≤ 18 kB gz), persona selector, typed CRM client | ✅ done (#14) | `scripts/budget.ts` fails `npm run build` above 18 kB (shell: 14.9 kB gz) or 8 kB (`/flow`: 5.8 kB gz); `crm-api.test.ts`; `pages.spec.ts` checks that each page is its own chunk |
+| `/` wallboard with the Erlang C AI-deflection slider and active alerts | ✅ done (#14) | `erlang.test.ts` golden values from `internal/kpi`; `workspace.spec.ts` |
+| `/flow` Canvas particle view with table fallback and reduced motion | ✅ done (#14) | `flow.test.ts` (step reducer, 600-particle cap); Playwright and axe light, dark, phone (375 px); Lighthouse on `/flow` |
+| `/crm`, `/queues` (level-2 console, audit chain check), `/agents`, `/call-lab` | ✅ done (#14) | 87 Vitest tests; 58 Playwright and axe tests against the real `crm-service` (0 violations light/dark/375 px); Lighthouse across 5 routes (15 runs); `smoke-compose.d/checks-web.sh` |
+| Recorded demo (`demo.spec.ts`, video in the `web-reports` artifact) | ✅ done (#14) | Playwright project `demo` with `video: on`, in the `Web` job on every build |
+
+## Stage 10: Integration and release (pull requests #12–#15 + polish)
+
+| Item | Status | How it is tested |
+| --- | --- | --- |
+| Contracts and stubs: `internal/telco/api`, stub `crm-service`, proxy and monitoring routes, all page routes, chart keys, hook runners in the end-to-end scripts | ✅ done (#12) | `fixtures_test.go` decodes every fixture strictly; `crm_test.go` answers every contract route and the MCP handshake; `TestOrionPinsCRMServiceOnlyWhenEnabled` |
+| Merge Monitoring (#13), CRM+MCP (#15) and Workspace UI (#14) with all required checks green | ✅ done (#13, #14, #15) | All 10 CI checks green on every merge, including Playwright against the real `crm-service` and k3d E2E with live Prometheus scraping `crm-service` |
+| Documentation (`HANDOFF.md`, `README.md`, `architecture.md`, `roadmap.md`) and `kubeconform` check on `deploy/orion/monitoring/` | ✅ done | Verified in CI |
+| `crm-service`, Prometheus and ElevenLabs on the server | ⬜ owner only: digest bump with `crmService.enabled`, `deploy/orion/monitoring.sh`, dashboard login before `publicWrites`, Caddy block, MCP tokens, ElevenLabs blueprint registration | `/mcp` answers `initialize` through the public host; Prometheus targets `up` |

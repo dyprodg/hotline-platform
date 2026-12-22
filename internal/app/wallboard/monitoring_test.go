@@ -325,9 +325,10 @@ func TestMonitoringStatusCapsAndCleansAlerts(t *testing.T) {
 }
 
 func TestMonitoringStatusWithInvalidURL(t *testing.T) {
-	st, body := getStatus(t, monitoringService(t, "ftp://prometheus:9090").Handler())
-	if st.Configured || strings.TrimSpace(body) != `{"configured":false,"targets":{"up":0,"down":0},"alerts":[]}` {
-		t.Fatalf("status %s", body)
+	_, err := New(Config{PrometheusURL: "ftp://prometheus:9090", MaxClients: 1},
+		quietLog(), prometheus.NewRegistry(), platform.NewReady("test"))
+	if err == nil {
+		t.Fatal("New accepted an invalid PROMETHEUS_URL")
 	}
 }
 

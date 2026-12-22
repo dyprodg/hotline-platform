@@ -57,6 +57,10 @@ jobs:
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          # Omit buildx.build.provenance from the metadata output (keeps it
+          # well below Linux's 128 KiB env limit with seven images); full
+          # mode=max provenance is still attached to every pushed OCI image.
+          BUILDX_METADATA_PROVENANCE: disabled
         with:
           push: true
           sbom: true
