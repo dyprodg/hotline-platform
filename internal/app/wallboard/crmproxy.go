@@ -1,6 +1,7 @@
 package wallboard
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -38,9 +39,13 @@ func (s *Service) crmProxy() http.Handler {
 			pr.SetURL(target)
 			pr.Out.URL.Path = "/v1" + strings.TrimPrefix(pr.In.URL.Path, crmPrefix)
 			pr.Out.URL.RawPath = ""
+			// Keep the browser's Host so crm-service's cross-origin check
+			// compares the Origin against the site the browser talked to.
+			pr.Out.Host = pr.In.Host
 			h := pr.Out.Header
 			h.Del("Cookie")
 			h.Del("Authorization")
+			h.Del("Proxy-Authorization")
 			for k := range h {
 				if strings.HasPrefix(k, "X-Hotline-") {
 					h.Del(k)
@@ -58,17 +63,45 @@ func (s *Service) crmProxy() http.Handler {
 		// Server-sent events must not wait in a buffer.
 		FlushInterval: -1,
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				jsonError(w, http.StatusRequestEntityTooLarge, "request body too large")
+				return
+			}
 			s.log.Warn("crm service unreachable", "err", err)
 			jsonError(w, http.StatusBadGateway, "crm service unavailable")
 		},
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		rest := strings.TrimPrefix(r.URL.Path, crmPrefix)
-		if r.URL.RawPath != "" || rest == "/" || path.Clean(rest) != rest {
+		if !cleanCRMPath(r.URL) {
 			jsonError(w, http.StatusBadRequest, "invalid path")
+			return
+		}
+		if r.ContentLength > crmMaxBody {
+			jsonError(w, http.StatusRequestEntityTooLarge, "request body too large")
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, crmMaxBody)
 		proxy.ServeHTTP(w, r)
 	})
+}
+
+// cleanCRMPath accepts only plain, canonical paths below the prefix: no
+// dot segments, no empty segments, no trailing slash, no percent-encoded
+// characters in the path (an encoded slash or backslash could change what
+// crm-service's router sees) and no backslash.
+func cleanCRMPath(u *url.URL) bool {
+	rest, ok := strings.CutPrefix(u.Path, crmPrefix)
+	if !ok || u.RawPath != "" || !strings.HasPrefix(rest, "/") || rest == "/" || path.Clean(rest) != rest {
+		return false
+	}
+	if strings.ContainsAny(rest, `\%`) || strings.Contains(u.EscapedPath(), "%") {
+		return false
+	}
+	for seg := range strings.SplitSeq(rest[1:], "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return false
+		}
+	}
+	return true
 }

@@ -1,0 +1,479 @@
+{
+  "tools": [
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Find customer"
+      },
+      "description": "Search customers by name, customer number, phone number or e-mail. Returns at most five matches without personal details.",
+      "inputSchema": {
+        "properties": {
+          "query": {
+            "description": "Name, customer number, phone number or e-mail address the caller gave.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "find_customer",
+      "title": "Find customer"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Verify caller"
+      },
+      "description": "Verify the caller with postcode and date of birth before any customer-specific information or change. Returns a verification_id valid for 15 minutes; three misses lock the customer for 15 minutes.",
+      "inputSchema": {
+        "properties": {
+          "birth_date": {
+            "description": "Date of birth as YYYY-MM-DD.",
+            "type": "string"
+          },
+          "customer_id": {
+            "description": "Customer number, for example C-1007.",
+            "type": "string"
+          },
+          "postal_code": {
+            "description": "Swiss postcode of the customer's address, four digits.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer_id",
+          "postal_code",
+          "birth_date"
+        ],
+        "type": "object"
+      },
+      "name": "verify_customer_identity",
+      "title": "Verify caller"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Customer overview"
+      },
+      "description": "Contracts, Kombi bundle, devices with status, open level-2 cases and the invoice situation of a verified customer.",
+      "inputSchema": {
+        "properties": {
+          "customer_id": {
+            "description": "Customer number, for example C-1007.",
+            "type": "string"
+          },
+          "verification_id": {
+            "description": "The verification_id returned by verify_customer_identity in this call.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer_id",
+          "verification_id"
+        ],
+        "type": "object"
+      },
+      "name": "get_customer_overview",
+      "title": "Customer overview"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List invoices"
+      },
+      "description": "The latest invoices of a verified customer, newest first, with amount and status (open, paid, overdue, disputed, credited).",
+      "inputSchema": {
+        "properties": {
+          "customer_id": {
+            "description": "Customer number, for example C-1007.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "How many invoices, 1 to 6. Default 3.",
+            "type": "integer"
+          },
+          "verification_id": {
+            "description": "The verification_id returned by verify_customer_identity in this call.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer_id",
+          "verification_id"
+        ],
+        "type": "object"
+      },
+      "name": "list_invoices",
+      "title": "List invoices"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Run diagnostics"
+      },
+      "description": "Check one device (router, TV-Box or SIM) remotely. Returns the checks, a fault code and the recommended fix.",
+      "inputSchema": {
+        "properties": {
+          "customer_id": {
+            "description": "Customer number, for example C-1007.",
+            "type": "string"
+          },
+          "device_id": {
+            "description": "Device id from get_customer_overview, for example D-3001.",
+            "type": "string"
+          },
+          "verification_id": {
+            "description": "The verification_id returned by verify_customer_identity in this call.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer_id",
+          "device_id",
+          "verification_id"
+        ],
+        "type": "object"
+      },
+      "name": "run_diagnostics",
+      "title": "Run diagnostics"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Remote action"
+      },
+      "description": "Restart the router, reset the TV-Box or move the Wi-Fi to a free channel. Tell the caller first: the service is down for about three minutes.",
+      "inputSchema": {
+        "properties": {
+          "action": {
+            "description": "What to do.",
+            "enum": [
+              "reboot_router",
+              "reset_tv_box",
+              "optimize_wifi"
+            ],
+            "type": "string"
+          },
+          "customer_id": {
+            "description": "Customer number, for example C-1007.",
+            "type": "string"
+          },
+          "device_id": {
+            "description": "Device id from get_customer_overview, for example D-3001.",
+            "type": "string"
+          },
+          "verification_id": {
+            "description": "The verification_id returned by verify_customer_identity in this call.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer_id",
+          "device_id",
+          "action",
+          "verification_id"
+        ],
+        "type": "object"
+      },
+      "name": "run_remote_action",
+      "title": "Remote action"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Quote bundle"
+      },
+      "description": "Price a Kombi bundle or extra options for a verified customer. Changes nothing.",
+      "inputSchema": {
+        "properties": {
+          "bundle": {
+            "description": "Target bundle; none prices only the options.",
+            "enum": [
+              "none",
+              "kombi_duo",
+              "kombi_trio",
+              "kombi_quattro"
+            ],
+            "type": "string"
+          },
+          "customer_id": {
+            "description": "Customer number, for example C-1007.",
+            "type": "string"
+          },
+          "options": {
+            "description": "Comma-separated product codes to add or switch to, for example tv_basic,landline. May be empty.",
+            "type": "string"
+          },
+          "verification_id": {
+            "description": "The verification_id returned by verify_customer_identity in this call.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer_id",
+          "bundle",
+          "verification_id"
+        ],
+        "type": "object"
+      },
+      "name": "quote_bundle",
+      "title": "Quote bundle"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Request change"
+      },
+      "description": "Ask for a credit, plan change, option, SIM swap, cancellation or technician visit. Never commits: the answer is a draft to confirm with confirm_change, an escalation to level 2, or a denial, with the policy trace.",
+      "inputSchema": {
+        "properties": {
+          "amount_rappen": {
+            "description": "Credits: amount in Rappen (CHF x 100, so 2500 is CHF 25). Plan changes: optional monthly retention discount in Rappen. Otherwise 0.",
+            "type": "integer"
+          },
+          "customer_id": {
+            "description": "Customer number, for example C-1007.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What the customer wants.",
+            "enum": [
+              "credit",
+              "plan_change",
+              "add_option",
+              "sim_swap",
+              "cancellation",
+              "optical_dispatch"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Short reason in the caller's words.",
+            "type": "string"
+          },
+          "target": {
+            "description": "plan_change and add_option: product code. sim_swap: SIM device id. cancellation: contract id. Otherwise empty.",
+            "type": "string"
+          },
+          "verification_id": {
+            "description": "The verification_id returned by verify_customer_identity in this call.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer_id",
+          "kind",
+          "reason",
+          "verification_id"
+        ],
+        "type": "object"
+      },
+      "name": "request_change",
+      "title": "Request change"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Confirm change"
+      },
+      "description": "Commit a draft after the caller agreed to its summary. Only the agent who drafted it can confirm, within 15 minutes. Returns a receipt number.",
+      "inputSchema": {
+        "properties": {
+          "change_id": {
+            "description": "The draft id, for example CHG-000123.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "change_id"
+        ],
+        "type": "object"
+      },
+      "name": "confirm_change",
+      "title": "Confirm change"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Escalate to level 2"
+      },
+      "description": "Hand a request to a level-2 specialist on purpose, for example when the caller disputes a decision. Returns the case id to tell the caller.",
+      "inputSchema": {
+        "properties": {
+          "amount_rappen": {
+            "description": "Amount in Rappen for credits, otherwise 0.",
+            "type": "integer"
+          },
+          "customer_id": {
+            "description": "Customer number, for example C-1007.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What the customer wants.",
+            "enum": [
+              "credit",
+              "plan_change",
+              "add_option",
+              "sim_swap",
+              "cancellation",
+              "optical_dispatch"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Short reason in the caller's words.",
+            "type": "string"
+          },
+          "target": {
+            "description": "Product code, SIM device id or contract id where the kind needs one, otherwise empty.",
+            "type": "string"
+          },
+          "verification_id": {
+            "description": "The verification_id returned by verify_customer_identity in this call.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer_id",
+          "kind",
+          "reason",
+          "verification_id"
+        ],
+        "type": "object"
+      },
+      "name": "escalate_case",
+      "title": "Escalate to level 2"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get case"
+      },
+      "description": "Status, summary, evidence and policy trace of one level-2 case.",
+      "inputSchema": {
+        "properties": {
+          "case_id": {
+            "description": "Case id, for example L2-0004.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id"
+        ],
+        "type": "object"
+      },
+      "name": "get_case",
+      "title": "Get case"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Level-2 queue"
+      },
+      "description": "Cases waiting for a level-2 decision, most urgent first, optionally for one customer.",
+      "inputSchema": {
+        "properties": {
+          "customer_id": {
+            "description": "Only this customer's cases; empty for all.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "list_l2_queue",
+      "title": "Level-2 queue"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Decide case"
+      },
+      "description": "Approve or reject a level-2 case. Four-eyes rule: the requester cannot decide; the voice AI may approve credits up to CHF 100 only and never a SIM swap, cancellation or optical dispatch.",
+      "inputSchema": {
+        "properties": {
+          "case_id": {
+            "description": "Case id, for example L2-0004.",
+            "type": "string"
+          },
+          "decision": {
+            "description": "approve or reject.",
+            "enum": [
+              "approve",
+              "reject"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Short reason in the caller's words.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id",
+          "decision",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "name": "decide_case",
+      "title": "Decide case"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "My limits"
+      },
+      "description": "What this agent may do: credit and discount limits, allowed changes, whether it may decide cases.",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      },
+      "name": "get_my_policy",
+      "title": "My limits"
+    }
+  ]
+}
