@@ -3,6 +3,7 @@
 #   NATS clients        -> nats:4222
 #   wallboard-api       -> kpi-service:9090
 #   ingress controller  -> wallboard-api:8080
+#   crm-service policies live in crm-service.yaml
 #   scraper namespaces  -> every pod on 8081 (and NATS monitor 8222)
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

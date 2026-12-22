@@ -1,0 +1,40 @@
+{
+  "items": [
+    {
+      "id": "C-1001",
+      "name": "Anna Muster",
+      "segment": "private",
+      "language": "de",
+      "city": "Bern",
+      "phone": "+41 00 000 00 01",
+      "email": "anna.muster@example.com",
+      "iban": "CH00 0000 0000 0000 1001 X",
+      "status": "active",
+      "customer_since": "2019-04-01"
+    },
+    {
+      "id": "C-1007",
+      "name": "Luca Beispiel",
+      "segment": "private",
+      "language": "it",
+      "city": "Lugano",
+      "phone": "+41 00 000 00 07",
+      "email": "luca.beispiel@example.com",
+      "iban": "CH00 0000 0000 0000 1007 X",
+      "status": "active",
+      "customer_since": "2022-11-15"
+    },
+    {
+      "id": "C-1012",
+      "name": "Muster Schreinerei GmbH",
+      "segment": "business",
+      "language": "fr",
+      "city": "Fribourg",
+      "phone": "+41 00 000 00 12",
+      "email": "info@schreinerei.example.com",
+      "iban": "CH00 0000 0000 0000 1012 X",
+      "status": "active",
+      "customer_since": "2016-02-29"
+    }
+  ]
+}

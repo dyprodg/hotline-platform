@@ -1,0 +1,10 @@
+{
+  "seq": 3,
+  "ts": "2026-12-21T10:03:40+01:00",
+  "kind": "case.escalated",
+  "actor": "ai-voice-l1",
+  "customer_id": "C-1007",
+  "case_id": "L2-0004",
+  "edge": "crm->l2",
+  "severity": "anomaly"
+}

@@ -1,0 +1,74 @@
+{
+  "items": [
+    {
+      "id": "ai-voice-l1",
+      "name": "Voice AI level 1",
+      "role": "ai_voice_l1",
+      "kind": "ai",
+      "suspended": false,
+      "policy": {
+        "max_credit_rappen": 3000,
+        "max_discount_percent": 0,
+        "allowed_changes": ["credit", "add_option"],
+        "can_decide_cases": false,
+        "tools": ["find_customer", "verify_customer_identity", "get_customer_overview", "list_invoices", "run_diagnostics", "run_remote_action", "quote_bundle", "request_change", "confirm_change", "escalate_case", "get_case", "get_my_policy"]
+      }
+    },
+    {
+      "id": "ai-voice-l2",
+      "name": "Voice AI level 2",
+      "role": "ai_voice_l2",
+      "kind": "ai",
+      "suspended": false,
+      "policy": {
+        "max_credit_rappen": 10000,
+        "max_discount_percent": 10,
+        "allowed_changes": ["credit", "plan_change", "add_option"],
+        "can_decide_cases": true,
+        "tools": ["find_customer", "verify_customer_identity", "get_customer_overview", "list_invoices", "run_diagnostics", "run_remote_action", "quote_bundle", "request_change", "confirm_change", "escalate_case", "get_case", "list_l2_queue", "decide_case", "get_my_policy"]
+      }
+    },
+    {
+      "id": "lea-l1",
+      "name": "Lea Muster",
+      "role": "level_1_agent",
+      "kind": "human",
+      "suspended": false,
+      "policy": {
+        "max_credit_rappen": 5000,
+        "max_discount_percent": 5,
+        "allowed_changes": ["credit", "plan_change", "add_option"],
+        "can_decide_cases": false,
+        "tools": []
+      }
+    },
+    {
+      "id": "marco-l2",
+      "name": "Marco Beispiel",
+      "role": "level_2_specialist",
+      "kind": "human",
+      "suspended": false,
+      "policy": {
+        "max_credit_rappen": 50000,
+        "max_discount_percent": 20,
+        "allowed_changes": ["credit", "plan_change", "add_option", "sim_swap", "cancellation", "optical_dispatch"],
+        "can_decide_cases": true,
+        "tools": []
+      }
+    },
+    {
+      "id": "sara-sup",
+      "name": "Sara Exempel",
+      "role": "supervisor",
+      "kind": "human",
+      "suspended": false,
+      "policy": {
+        "max_credit_rappen": 200000,
+        "max_discount_percent": 30,
+        "allowed_changes": ["credit", "plan_change", "add_option", "sim_swap", "cancellation", "optical_dispatch"],
+        "can_decide_cases": true,
+        "tools": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "device_id": "D-3001",
+  "status": "degraded",
+  "checks": [
+    {"name": "power", "result": "pass", "detail": "Router is powered and reachable."},
+    {"name": "optical_signal", "result": "pass", "detail": "Receive level -19.4 dBm, within range."},
+    {"name": "wifi_channel", "result": "warn", "detail": "2.4 GHz channel shared with 14 neighbouring networks."},
+    {"name": "firmware", "result": "warn", "detail": "Firmware 7.2.1 has a known memory leak; 7.2.3 is available."}
+  ],
+  "fault": "ROUTER_MEMORY_LEAK",
+  "recommended_action": "reboot_router"
+}

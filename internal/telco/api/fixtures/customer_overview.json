@@ -1,0 +1,83 @@
+{
+  "customer": {
+    "id": "C-1007",
+    "name": "Luca Beispiel",
+    "segment": "private",
+    "language": "it",
+    "city": "Lugano",
+    "phone": "+41 00 000 00 07",
+    "email": "luca.beispiel@example.com",
+    "iban": "CH00 0000 0000 0000 1007 X",
+    "status": "active",
+    "customer_since": "2022-11-15"
+  },
+  "contracts": [
+    {
+      "id": "K-2001",
+      "customer_id": "C-1007",
+      "product": "Internet Fibra 1000",
+      "kind": "internet",
+      "status": "active",
+      "start_date": "2022-11-15",
+      "min_term_end": "2024-11-14",
+      "monthly_rappen": 6900
+    },
+    {
+      "id": "K-2002",
+      "customer_id": "C-1007",
+      "product": "TV Comfort",
+      "kind": "tv",
+      "status": "active",
+      "start_date": "2022-11-15",
+      "min_term_end": "2024-11-14",
+      "monthly_rappen": 2500
+    },
+    {
+      "id": "K-2003",
+      "customer_id": "C-1007",
+      "product": "Mobile Swiss Unlimited",
+      "kind": "mobile",
+      "status": "active",
+      "start_date": "2023-03-01",
+      "min_term_end": "2025-02-28",
+      "monthly_rappen": 4900
+    }
+  ],
+  "bundle": {
+    "name": "Kombi Trio",
+    "components": ["K-2001", "K-2002", "K-2003"],
+    "monthly_rappen": 12300,
+    "discount_rappen": 2000
+  },
+  "devices": [
+    {
+      "id": "D-3001",
+      "customer_id": "C-1007",
+      "kind": "router",
+      "model": "HelvetiaBox 7",
+      "status": "degraded",
+      "firmware": "7.2.1",
+      "last_seen": "2026-12-21T09:58:00+01:00"
+    },
+    {
+      "id": "D-3002",
+      "customer_id": "C-1007",
+      "kind": "tv_box",
+      "model": "HelvetiaTV 4K",
+      "status": "online",
+      "firmware": "4.0.9",
+      "last_seen": "2026-12-21T10:01:00+01:00"
+    }
+  ],
+  "open_cases": [],
+  "invoices": [
+    {
+      "id": "R-2026-12-1007",
+      "customer_id": "C-1007",
+      "period": "2026-12",
+      "amount_rappen": 12300,
+      "status": "open",
+      "due_date": "2026-12-31"
+    }
+  ]
+}

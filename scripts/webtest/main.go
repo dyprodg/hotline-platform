@@ -13,6 +13,9 @@
 // because the tests use plain HTTP. The secret files live in a temporary
 // directory for the life of the process.
 //
+// The real crm-service handler runs on a second loopback listener behind
+// /api/v1/crm/*, so no page meets a 404 or 502 there.
+//
 // It listens on the loopback interface only and is never part of an image.
 package main
 
@@ -39,6 +42,7 @@ import (
 	"google.golang.org/grpc"
 
 	kpiv1 "github.com/dyprodg/hotline-platform/gen/hotline/kpi/v1"
+	"github.com/dyprodg/hotline-platform/internal/app/crm"
 	"github.com/dyprodg/hotline-platform/internal/app/kpiservice"
 	"github.com/dyprodg/hotline-platform/internal/app/wallboard"
 	"github.com/dyprodg/hotline-platform/internal/domain"
@@ -81,7 +85,23 @@ func run(port int, web, path string, withAuth bool, log *slog.Logger) error {
 	go func() { _ = kpiSrv.Serve(lis) }()
 	defer kpiSrv.Stop()
 
-	cfg := wallboard.Config{KPIAddr: lis.Addr().String(), MaxClients: 50, PushInterval: time.Second, WebDir: web}
+	crmSvc, err := crm.New(crm.Config{PublicWrites: true}, log, prometheus.NewRegistry(), platform.NewReady("starting"))
+	if err != nil {
+		return err
+	}
+	crmLis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	crmSrv := platform.NewHTTPServer(crmLis.Addr().String(), crmSvc.APIHandler())
+	go func() { _ = crmSrv.Serve(crmLis) }()
+	defer func() { _ = crmSrv.Close() }()
+	go func() { _ = crmSvc.Run(ctx) }()
+
+	cfg := wallboard.Config{
+		KPIAddr: lis.Addr().String(), MaxClients: 50, PushInterval: time.Second, WebDir: web,
+		CRMAddr: crmLis.Addr().String(),
+	}
 	if withAuth {
 		dir, err := os.MkdirTemp("", "webtest-auth-")
 		if err != nil {

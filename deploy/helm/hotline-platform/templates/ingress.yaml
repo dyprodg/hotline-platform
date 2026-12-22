@@ -21,6 +21,17 @@ spec:
     - host: {{ .Values.ingress.host | quote }}
       http:
         paths:
+          {{- if .Values.crmService.enabled }}
+          # MCP straight to crm-service: it authenticates bearer tokens
+          # itself and never passes the dashboard login.
+          - path: /mcp
+            pathType: Exact
+            backend:
+              service:
+                name: {{ .Release.Name }}-crm-service
+                port:
+                  name: mcp
+          {{- end }}
           # The API and the front end; wallboard-api serves both.
           - path: /
             pathType: Prefix

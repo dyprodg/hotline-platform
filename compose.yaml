@@ -51,9 +51,25 @@ services:
     image: ${REGISTRY:-ghcr.io/dyprodg/hotline-platform}/wallboard-api:${VERSION:-dev}
     environment:
       KPI_ADDR: kpi-service:9090
+      CRM_ADDR: crm-service:8080
       ALLOWED_ORIGINS: http://localhost:3000
-    depends_on: [kpi-service]
+    depends_on: [kpi-service, crm-service]
     ports: ["127.0.0.1:8080:8080"]
+
+  # Telco CRM: internal API for wallboard-api, MCP on 8090. No NATS.
+  crm-service:
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    image: ${REGISTRY:-ghcr.io/dyprodg/hotline-platform}/crm-service:${VERSION:-dev}
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      CRM_DATA_DIR: /data
+      # Local only: there is no dashboard login in this setup.
+      CRM_PUBLIC_WRITES: "true"
+    volumes: [crm-data:/data]
+    ports: ["127.0.0.1:8090:8090"]
 
   # AWS side, only with --profile aws. Terraform creates the bus, rules and
   # queues in the emulator: see infra/terraform/envs/local.
@@ -82,3 +98,4 @@ services:
 
 volumes:
   nats-data:
+  crm-data:

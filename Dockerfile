@@ -49,5 +49,13 @@ ENTRYPOINT ["/app"]
 FROM service AS wallboard-api
 COPY --from=web /src/web/dist /web
 
+# crm-service writes its journal to /data (CRM_DATA_DIR). The empty directory
+# belongs to nonroot, so a fresh Docker volume mounted there is writable; in
+# Kubernetes, fsGroup does the same for the volume.
+FROM build AS crm-data
+RUN mkdir -p /out/data
+FROM service AS crm-service
+COPY --from=crm-data --chown=65532:65532 /out/data /data
+
 # Default: every other service.
 FROM service

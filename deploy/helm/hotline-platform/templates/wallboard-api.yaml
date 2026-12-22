@@ -32,6 +32,14 @@ spec:
             - {name: HTTP_ADDR, value: ":8080"}
             - {name: OPS_ADDR, value: ":8081"}
             - {name: LOG_LEVEL, value: {{ .Values.logLevel | quote }}}
+            {{- if .Values.crmService.enabled }}
+            - {name: CRM_ADDR, value: "{{ .Release.Name }}-crm-service:8080"}
+            {{- end }}
+            {{- with .Values.monitoring.prometheus }}
+            {{- if .enabled }}
+            - {name: PROMETHEUS_URL, value: {{ required "monitoring.prometheus.url is required when monitoring.prometheus.enabled" .url | quote }}}
+            {{- end }}
+            {{- end }}
             {{- with .Values.wallboardApi.auth }}
             {{- if .enabled }}
             # Secrets are files, read again every 30 s: a rotated Secret

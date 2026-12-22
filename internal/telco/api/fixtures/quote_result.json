@@ -1,0 +1,14 @@
+{
+  "customer_id": "C-1007",
+  "bundle": "Kombi Quattro",
+  "lines": [
+    {"label": "Internet Fibra 1000", "monthly_rappen": 6900},
+    {"label": "TV Comfort with Replay", "monthly_rappen": 3000},
+    {"label": "Mobile Swiss Unlimited", "monthly_rappen": 4900},
+    {"label": "Landline Flat", "monthly_rappen": 1000},
+    {"label": "Kombi Quattro discount", "monthly_rappen": -3000}
+  ],
+  "monthly_rappen": 12800,
+  "one_off_rappen": 0,
+  "valid_until": "2027-01-21"
+}

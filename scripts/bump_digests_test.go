@@ -8,12 +8,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 var (
 	oldDigest = "sha256:" + strings.Repeat("0", 64)
 	digestA   = "sha256:" + strings.Repeat("a", 64)
 	digestB   = "sha256:" + strings.Repeat("b", 64)
+	digestC   = "sha256:" + strings.Repeat("c", 64)
 )
 
 // The decoys (same service names outside image.digest, a second "digest" key)
@@ -35,6 +38,11 @@ other:
 simulator: {speed: 1}
 `
 
+// withCRM lists crm-service as well, the way values-orion.yaml will once the
+// first release has published its image.
+var withCRM = strings.Replace(values, "    kpi-service: "+oldDigest+"\n",
+	"    kpi-service: "+oldDigest+"\n    crm-service: "+oldDigest+"\n", 1)
+
 func metadata(services ...string) string {
 	entries := []string{
 		`"buildx.build.warnings": []`,
@@ -42,7 +50,7 @@ func metadata(services ...string) string {
 	}
 	for i, s := range services {
 		entries = append(entries, `"`+s+`": {"image.name": "ghcr.io/o/r/`+s+`:v1,ghcr.io/o/r/`+s+`:latest", "containerimage.digest": "`+
-			[]string{digestA, digestB}[i]+`"}`)
+			[]string{digestA, digestB, digestC}[i]+`"}`)
 	}
 	return "{" + strings.Join(entries, ",") + "}"
 }
@@ -70,6 +78,8 @@ func TestBumpDigests(t *testing.T) {
 	first := func(s, from, to string) string { return strings.Replace(s, from, to, 1) }
 	simulator := first(values, "simulator: "+oldDigest, "simulator: "+digestA)
 	both := first(simulator, "kpi-service: "+oldDigest, "kpi-service: "+digestB)
+	all := first(first(first(withCRM, "simulator: "+oldDigest, "simulator: "+digestA),
+		"kpi-service: "+oldDigest, "kpi-service: "+digestB), "crm-service: "+oldDigest, "crm-service: "+digestC)
 
 	tests := []struct {
 		name, in, stdin string
@@ -80,6 +90,9 @@ func TestBumpDigests(t *testing.T) {
 		{"same digests again", both, metadata("simulator", "kpi-service"), []string{"--metadata", "-"}, both},
 		{"pairs", values, "", []string{"kpi-service=" + digestB, "simulator=" + digestA}, both},
 		{"subset as pair with full image name", values, "", []string{"ghcr.io/o/r/simulator:v1=" + digestA}, simulator},
+		// A release publishes crm-service before the server deploys it.
+		{"image not deployed yet", values, metadata("simulator", "kpi-service", "crm-service"), []string{"--metadata", "-"}, both},
+		{"crm-service once listed", withCRM, metadata("simulator", "kpi-service", "crm-service"), []string{"--metadata", "-"}, all},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -102,6 +115,7 @@ func TestBumpDigestsRejects(t *testing.T) {
 	}{
 		{"no input", values, "", nil},
 		{"deployed service missing in metadata", values, metadata("simulator"), []string{"--metadata", "-"}},
+		{"listed crm-service missing in metadata", withCRM, metadata("simulator", "kpi-service"), []string{"--metadata", "-"}},
 		{"broken metadata", values, "{", []string{"--metadata", "-"}},
 		{"metadata without digests", values, "{}", []string{"--metadata", "-"}},
 		{"unknown service", values, "", []string{"simulator=" + digestA, "nope=" + digestB}},
@@ -148,5 +162,33 @@ func TestBumpDigestsRealValues(t *testing.T) {
 		if before[i] != after[i] && !strings.HasSuffix(after[i], digestA) {
 			t.Errorf("unrelated line %d changed: %q -> %q", i+1, before[i], after[i])
 		}
+	}
+}
+
+// crm-service is pinned on the demo server exactly when it is deployed there:
+// enabled without a digest fails the CI digest check, a digest without
+// enabled is dead weight that the strict bump still demands.
+func TestOrionPinsCRMServiceOnlyWhenEnabled(t *testing.T) {
+	content, err := os.ReadFile("../deploy/helm/hotline-platform/values-orion.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Image struct {
+			Digest map[string]string `yaml:"digest"`
+		} `yaml:"image"`
+		CRMService struct {
+			Enabled      bool `yaml:"enabled"`
+			PublicWrites bool `yaml:"publicWrites"`
+		} `yaml:"crmService"`
+	}
+	if err := yaml.Unmarshal(content, &v); err != nil {
+		t.Fatal(err)
+	}
+	if _, pinned := v.Image.Digest["crm-service"]; pinned != v.CRMService.Enabled {
+		t.Errorf("crmService.enabled = %t but crm-service pinned = %t", v.CRMService.Enabled, pinned)
+	}
+	if v.CRMService.PublicWrites {
+		t.Error("the demo server must not allow anonymous writes to the CRM")
 	}
 }

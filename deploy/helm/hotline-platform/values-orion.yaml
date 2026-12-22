@@ -22,6 +22,12 @@ wallboardApi:
     sealedDir: sealed/orion
     # Caddy, then Traefik. Check once the proxy block is live (README).
     proxyHops: 2
+crmService:
+  # Switch on together with its digest under image.digest, after the first
+  # release has published the crm-service image (TestOrionPinsCRMServiceOnlyWhenEnabled).
+  enabled: false
+  # Stays off while wallboardApi.auth is off: otherwise anyone could write.
+  publicWrites: false
 nats:
   storage: 3Gi
   auth:

@@ -1,0 +1,7 @@
+{
+  "customer_id": "C-1007",
+  "kind": "credit",
+  "amount_rappen": 12000,
+  "reason": "Internet outage of four days in December.",
+  "verification_id": "VER-000042"
+}
