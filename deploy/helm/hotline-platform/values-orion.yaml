@@ -15,13 +15,10 @@ ingress:
 wallboardApi:
   allowedOrigins: "https://dennisdiepolder.com,https://www.dennisdiepolder.com"
   auth:
-    # Switch on only after "Dashboard login" in deploy/orion/README.md: it
-    # needs an image with the login, the Sealed Secrets controller and
-    # dashboard-auth.sealed.yaml from the "Roll out secrets" workflow.
-    # Until then the pages stay public, as before.
-    enabled: false
+    # Sealed via the "Roll out secrets" workflow into sealed/orion/.
+    enabled: true
     sealedDir: sealed/orion
-    # Caddy, then Traefik. Check once the proxy block is live (README).
+    # Caddy, then Traefik.
     proxyHops: 2
 crmService:
   enabled: true
@@ -33,8 +30,6 @@ monitoring:
 nats:
   storage: 3Gi
   auth:
-    # Switch on only after the bootstrap in deploy/orion/README.md ("Secrets"):
-    # it needs images that support it, the Sealed Secrets controller on the
-    # server and the output of the "Roll out secrets" workflow.
-    enabled: false
+    # Sealed via the "Roll out secrets" workflow into sealed/orion/.
+    enabled: true
     sealedDir: sealed/orion

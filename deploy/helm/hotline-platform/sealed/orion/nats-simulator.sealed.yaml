@@ -1,0 +1,15 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: hotline-nats-simulator
+  namespace: hotline
+spec:
+  encryptedData:
+    seed: AgCXczfu8aQb04bJ4wIEdLyOlbZEt2YE2N1bjhapfhLXTMKl8Lw9xBgH1OQrbHvuSfEmPcXg9XGCQ39xRTIp+Isp8fZaaCen7lC8kWa+tJdgXxQIg+ZvLdHpvjvQ+EBzVG66HIhXRgSSW0iKJsxh3ru4I9h84eiUAo0OmSVCPlT5quT6nTb3IkYDkjONYSQNuW8JFQgUrZFxtK2M+ToYwoNt92gtv7xke7kPIAWMds61ClO5l+0rg0MXPJfBwWet8WxctIVta4pn8Pin1x07yxgje2gTxLCLfRtwqlabl3DNal+x48XzmAFzeRtqaoPl8FDbl2dBtycIKP2AY1bFTlmDQmgy4u2IZAwcE9tVlCUiWZdIQEV4mkHZ0WUsWDgqgt9Kddx4iHWntCkvulhYPGyZsmz84ldZpZWvT6gYipajVGBGzjfphhJr2Z9icbin8X5DCO0RdXJGxx22dhsZ1XijDp+ivn5H1eYVtc5Rho3HWgw7zmqoX+7ZrGHWZe9U9WhYF57rlmkR7IEAq2Qke4Vc0M2jv9FSsqtkzt+RldaoDHuZXpGFcAl+4DTrEhv66MhI+H+6NkOqRC1T8P8lArMvyaXk3GeGlIP4LgBeZVK3hmXDHieMu/mbTK6Rf2bz7ytDcLNaDNenvY7M07Tu+bs6FH5Wmb7IcEPxVKl3lCltXFEWA7n3bH/sED89Ec/Al1LwaZsMzA6cFNld37MYK4VdNX7wiWE5e6kdDC3NbURVYXXSWar21t2Uzq6LSoFzjEB3RXzl4MHJ4lc8
+  template:
+    metadata:
+      annotations:
+        hotline/nats-user: UBYPBVPMDORY7KEND72MO443X5QPPF2UM7E7RI5HFXE5X6HGNWIF3MOO
+      name: hotline-nats-simulator
+      namespace: hotline

@@ -1,0 +1,15 @@
+title = "hotline-platform gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Bitnami SealedSecret RSA-OAEP+AES-GCM encrypted values (only the cluster controller can decrypt)"
+condition = "AND"
+regexTarget = "line"
+paths = [
+    '''^deploy/helm/hotline-platform/sealed/.*\.sealed\.yaml$''',
+]
+regexes = [
+    '''[a-z0-9-]+:\s+Ag[A-Za-z0-9+/=]{200,}''',
+]
