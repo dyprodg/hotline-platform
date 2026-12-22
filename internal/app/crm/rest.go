@@ -59,6 +59,7 @@ func (s *Service) APIHandler() http.Handler {
 	mux.HandleFunc("POST /v1/demo/reset", s.reset)
 	s.routesV3(mux)
 	s.routesWFM(mux)
+	s.routesInbox(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, api.ErrNotFound, "no such route")
 	})
@@ -435,6 +436,7 @@ func (s *Service) reset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.wfm.Reset()
+	s.inbox.Reset()
 	s.log.Info("demo reset", "seq", en.Seq)
 	writeJSON(w, http.StatusOK, en)
 }

@@ -63,7 +63,7 @@ var site = map[string]string{
 
 func TestStaticPagesAndHeaders(t *testing.T) {
 	h := webService(t, site)
-	for _, path := range []string{"/", "/wallboard", "/flow", "/crm", "/queues", "/agents", "/call-lab", "/wfm", "/report"} {
+	for _, path := range []string{"/", "/wallboard", "/flow", "/crm", "/inbox", "/portal", "/queues", "/agents", "/call-lab", "/wfm", "/report"} {
 		rec := get(h, path)
 		if rec.Code != http.StatusOK || rec.Body.String() != "<html>" {
 			t.Fatalf("%s = %d %q", path, rec.Code, rec.Body)

@@ -1,0 +1,298 @@
+/* My HelvetiaTel Customer Self-Service Portal (/portal).
+   Swiss Precision Editorial consumer layout; imported ONLY in portal/index.tsx. */
+
+:root {
+  --portal-savings-bg: #edf7ef;
+  --portal-confirm-bg: #edf7ef;
+  --portal-switch-bg: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --portal-savings-bg: #152619;
+    --portal-confirm-bg: #152619;
+    --portal-switch-bg: #17191c;
+  }
+}
+
+/* Impersonation switcher bar */
+.portal-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  padding: 0.875rem 1rem;
+  margin-bottom: 1.5rem;
+  border: 1px solid var(--ink);
+  border-left: 4px solid var(--accent);
+  background: var(--portal-switch-bg);
+}
+
+.portal-switcher-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.portal-switcher-picker label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.portal-switcher-picker select {
+  min-height: 2.5rem;
+  width: min(26rem, 100%);
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9375rem;
+}
+
+.portal-switcher-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+
+/* Welcome summary banner */
+.portal-welcome {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem 2rem;
+  padding: 1rem 0 1.25rem;
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 1.5rem;
+}
+
+.portal-welcome h2 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.portal-welcome-spend {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.portal-welcome-spend strong {
+  display: block;
+  font-size: 1.5rem;
+  line-height: 1.15;
+}
+
+/* Kombi bundle banner */
+.portal-kombi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 1rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--good);
+  border-left: 4px solid var(--good);
+  background: var(--portal-savings-bg);
+}
+
+.portal-kombi-badge {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--good);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subscription cards */
+.portal-card-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.375rem 1rem;
+  margin-top: 0.625rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.portal-card-meta dt {
+  color: var(--ink-2);
+  font-size: 0.75rem;
+}
+
+.portal-card-meta dd {
+  font-weight: 600;
+}
+
+/* Cancellation quick drawer */
+.portal-cancel-box {
+  margin-top: 1.25rem;
+  padding: 1rem;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+}
+
+.portal-cancel-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+/* Self-service device results */
+.portal-device-result {
+  margin-top: 0.625rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--good);
+  background: var(--page);
+  font-size: 0.875rem;
+}
+
+.portal-device-result.is-denied {
+  border-left-color: var(--accent);
+}
+
+/* Fiber move check strip */
+.portal-move-box {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.portal-fiber-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.625rem 0.875rem;
+  border-left: 3px solid var(--good);
+  background: var(--page);
+  font-size: 0.875rem;
+}
+
+/* Confirmation banner */
+.portal-confirm {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0 0 1.5rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--good);
+  border-left: 4px solid var(--good);
+  background: var(--portal-confirm-bg);
+}
+
+.portal-confirm-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.portal-confirm-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.portal-confirm-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+/* Contact form */
+.portal-form {
+  display: grid;
+  gap: 0.875rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.portal-form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.portal-field {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.portal-field label {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.portal-field input,
+.portal-field select,
+.portal-field textarea {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9375rem;
+}
+
+.portal-field textarea {
+  min-height: 7rem;
+  resize: vertical;
+}
+
+/* Customer ticket history */
+.portal-tickets {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.portal-ticket {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.portal-ticket-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.portal-ticket-reply {
+  padding: 0.5rem 0.75rem;
+  border-left: 2px solid var(--answered);
+  background: var(--page);
+  font-size: 0.875rem;
+  white-space: pre-wrap;
+}
