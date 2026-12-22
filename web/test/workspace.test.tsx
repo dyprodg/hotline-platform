@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type SecondLevelCase, setPersona } from "../src/api/crm.ts";
 import { Page as AgentsPage } from "../src/agents/index.tsx";
 import { linksOf, Page as CallLabPage, speaker } from "../src/calllab/index.tsx";
-import { Page as CrmPage } from "../src/crm/index.tsx";
+import { Page as CrmPage, proposedChange } from "../src/crm/index.tsx";
 import { blockedReason, Page as QueuesPage, riskTags, slaText } from "../src/queues/index.tsx";
 import { MonitoringView } from "../src/wallboard/monitoring.tsx";
 
@@ -84,6 +84,20 @@ describe("Customer 360", () => {
     expect(within(quote).getByText("Kombi Quattro discount")).toBeTruthy();
     expect(within(quote).getByText("+CHF 5.00/mo")).toBeTruthy();
     expect(calls.at(-1)?.body).toEqual({ customer_id: "C-1007", bundle: "Kombi Quattro", options: ["landline"] });
+  });
+
+  it("maps quote selections to valid catalog changes", () => {
+    const overview = fixture("customer_overview") as Parameters<typeof proposedChange>[0];
+    expect(proposedChange(overview, "Kombi Quattro", "", ["landline"])).toMatchObject({
+      customer_id: "C-1007",
+      kind: "add_option",
+      target: "landline",
+    });
+    expect(proposedChange(overview, "Kombi Trio", "fiber_10g", [])).toMatchObject({
+      customer_id: "C-1007",
+      kind: "plan_change",
+      target: "fiber_10g",
+    });
   });
 });
 

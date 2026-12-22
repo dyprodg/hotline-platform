@@ -81,10 +81,11 @@ test("Customer 360: search, diagnostics, remote action, quote and change", async
   const change = page.waitForRequest((r) => r.url().endsWith("/api/v1/crm/changes") && r.method() === "POST");
   await page.getByRole("button", { name: /^Propose change to / }).click();
   const sent = await change;
-  expect(sent.postDataJSON()).toMatchObject({ customer_id: "C-1007", kind: "plan_change" });
+  expect(sent.postDataJSON()).toMatchObject({ customer_id: "C-1007", kind: "add_option", target: "landline" });
   expect(sent.headers()["x-hotline-persona"]).toMatch(/^[a-z0-9-]+$/);
   const dialog = page.getByTestId("change-dialog");
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /^Confirm change / })).toBeVisible();
   await expect(dialog.getByTestId("trace")).toBeVisible();
   await dialog.getByRole("button", { name: /^(Close|Cancel)$/ }).click();
   await expect(dialog).toBeHidden();

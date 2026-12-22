@@ -105,7 +105,8 @@ function Search({ current, onOpen }: { current: string; onOpen: (id: string) => 
 }
 
 function Overview({ id }: { id: string }) {
-  const overview = useLoad((signal) => crm.customer(id, { signal }), [id]);
+  const [reload, setReload] = useState(0);
+  const overview = useLoad((signal) => crm.customer(id, { signal }), [id, reload]);
   const [change, setChange] = useState<{ request: ChangeRequest; quote?: QuoteResult } | null>(null);
   const o = overview.data;
   if (!o) {
@@ -137,7 +138,16 @@ function Overview({ id }: { id: string }) {
       <Quote overview={o} onPropose={(request, quote) => setChange({ request, quote })} />
       <Devices overview={o} onRequest={(request) => setChange({ request })} />
       <Invoices overview={o} onRequest={(request) => setChange({ request })} />
-      {change && <ChangeDialog request={change.request} quote={change.quote} onClose={() => setChange(null)} />}
+      {change && (
+        <ChangeDialog
+          request={change.request}
+          quote={change.quote}
+          onClose={(changed) => {
+            setChange(null);
+            if (changed) setReload((n) => n + 1);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -194,17 +204,68 @@ function Contracts({ overview }: { overview: CustomerOverview }) {
   );
 }
 
-const BUNDLES = ["Kombi Duo", "Kombi Trio", "Kombi Quattro"];
+const BUNDLES = ["Kombi Duo", "Kombi Trio", "Kombi Quattro"] as const;
+const PLANS = [
+  { id: "", label: "Keep current plans", kind: "" },
+  { id: "fiber_10g", label: "Fiber 10G", kind: "internet" },
+  { id: "mobile_europe_5g", label: "Mobile Europe 5G", kind: "mobile" },
+  { id: "mobile_world_pro", label: "Mobile World Pro", kind: "mobile" },
+  { id: "tv_plus_4k", label: "TV Plus 4K", kind: "tv" },
+] as const;
 const OPTIONS = [
   { id: "landline", label: "Landline Flat" },
-  { id: "tv_replay", label: "TV Replay" },
-  { id: "extra_sim", label: "Extra SIM" },
-];
+  { id: "tv_replay", label: "TV Replay Plus" },
+  { id: "addon_multisim", label: "MultiSIM" },
+  { id: "addon_roaming_europe", label: "Roaming Europe 10 GB" },
+] as const;
+
+/**
+ * Turns a bundle quote's selections into the concrete catalog change
+ * (`plan_change` or `add_option`) that `crm-service` validates and applies.
+ */
+export function proposedChange(overview: CustomerOverview, bundle: string, plan: string, options: string[]): ChangeRequest | null {
+  const active = overview.contracts.filter((k) => k.status === "active");
+  const hasKind = (kind: string) => active.some((k) => k.kind === kind);
+  const hasProduct = (label: string) => active.some((k) => k.product.toLowerCase() === label.toLowerCase());
+  const parts = [plan, ...options].filter(Boolean);
+  const reason = `Customer asked for ${bundle}${parts.length ? ` with ${parts.join(", ")}` : ""}.`;
+
+  if (plan) {
+    const entry = PLANS.find((p) => p.id === plan);
+    if (entry && !hasProduct(entry.label)) {
+      return {
+        customer_id: overview.customer.id,
+        kind: hasKind(entry.kind) ? "plan_change" : "add_option",
+        target: entry.id,
+        reason,
+      };
+    }
+  }
+  for (const code of options) {
+    const opt = OPTIONS.find((o) => o.id === code);
+    if (!opt) continue;
+    if (opt.id === "landline" ? hasKind("landline") : hasProduct(opt.label)) continue;
+    return { customer_id: overview.customer.id, kind: "add_option", target: opt.id, reason };
+  }
+  if (!hasKind("internet")) return { customer_id: overview.customer.id, kind: "add_option", target: "fiber_1g", reason };
+  if (bundle === "Kombi Duo" && !hasKind("mobile") && !hasKind("tv")) {
+    return { customer_id: overview.customer.id, kind: "add_option", target: "mobile_start", reason };
+  }
+  if (bundle === "Kombi Trio" || bundle === "Kombi Quattro") {
+    if (!hasKind("tv")) return { customer_id: overview.customer.id, kind: "add_option", target: "tv_basic", reason };
+    if (!hasKind("mobile")) return { customer_id: overview.customer.id, kind: "add_option", target: "mobile_start", reason };
+  }
+  if (bundle === "Kombi Quattro" && !hasKind("landline")) {
+    return { customer_id: overview.customer.id, kind: "add_option", target: "landline", reason };
+  }
+  return null;
+}
 
 function Quote({ overview, onPropose }: { overview: CustomerOverview; onPropose: (r: ChangeRequest, q: QuoteResult) => void }) {
-  const [bundle, setBundle] = useState(BUNDLES[2] as string);
+  const [bundle, setBundle] = useState<string>(BUNDLES[2]);
+  const [plan, setPlan] = useState<string>("");
   const [options, setOptions] = useState<string[]>(["landline"]);
-  const [quote, setQuote] = useState<QuoteResult | null>(null);
+  const [quoted, setQuoted] = useState<{ result: QuoteResult; change: ChangeRequest | null } | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const current = overview.bundle?.monthly_rappen ?? overview.contracts.reduce((n, k) => n + k.monthly_rappen, 0);
@@ -213,8 +274,10 @@ function Quote({ overview, onPropose }: { overview: CustomerOverview; onPropose:
     event.preventDefault();
     setBusy(true);
     setError(null);
+    const requested = plan ? [plan, ...options] : options;
     try {
-      setQuote(await crm.quote({ customer_id: overview.customer.id, bundle, options }));
+      const result = await crm.quote({ customer_id: overview.customer.id, bundle, options: requested });
+      setQuoted({ result, change: proposedChange(overview, bundle, plan, options) });
     } catch (e) {
       setError(e);
     } finally {
@@ -230,6 +293,16 @@ function Quote({ overview, onPropose }: { overview: CustomerOverview; onPropose:
           <select id="quote-bundle" value={bundle} onChange={(e) => setBundle((e.currentTarget as HTMLSelectElement).value)}>
             {BUNDLES.map((b) => (
               <option key={b}>{b}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label for="quote-plan">Plan upgrade</label>
+          <select id="quote-plan" value={plan} onChange={(e) => setPlan((e.currentTarget as HTMLSelectElement).value)}>
+            {PLANS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
             ))}
           </select>
         </div>
@@ -257,12 +330,12 @@ function Quote({ overview, onPropose }: { overview: CustomerOverview; onPropose:
         </div>
       </form>
       <ErrorNote error={error} />
-      {quote && (
+      {quoted && (
         <div class="quote" data-testid="quote">
           <TableBox label="Quote lines">
             <table>
               <caption>
-                Quote for {quote.bundle}, valid until {quote.valid_until}
+                Quote for {quoted.result.bundle}, valid until {quoted.result.valid_until}
               </caption>
               <thead>
                 <tr>
@@ -271,7 +344,7 @@ function Quote({ overview, onPropose }: { overview: CustomerOverview; onPropose:
                 </tr>
               </thead>
               <tbody>
-                {quote.lines.map((l) => (
+                {quoted.result.lines.map((l) => (
                   <tr key={l.label}>
                     <th scope="row">{l.label}</th>
                     <td>{formatCHF(l.monthly_rappen)}</td>
@@ -279,32 +352,26 @@ function Quote({ overview, onPropose }: { overview: CustomerOverview; onPropose:
                 ))}
                 <tr class="total">
                   <th scope="row">Total</th>
-                  <td>{formatCHF(quote.monthly_rappen)}</td>
+                  <td>{formatCHF(quoted.result.monthly_rappen)}</td>
                 </tr>
                 <tr>
                   <th scope="row">Change against today</th>
-                  <td>{signed(quote.monthly_rappen - current)}</td>
+                  <td>{signed(quoted.result.monthly_rappen - current)}</td>
                 </tr>
               </tbody>
             </table>
           </TableBox>
-          <button
-            type="button"
-            class="button button-primary"
-            onClick={() =>
-              onPropose(
-                {
-                  customer_id: overview.customer.id,
-                  kind: "plan_change",
-                  target: quote.bundle,
-                  reason: `Customer asked for ${quote.bundle}${options.length ? ` with ${options.join(", ")}` : ""}.`,
-                },
-                quote,
-              )
-            }
-          >
-            Propose change to {quote.bundle}
-          </button>
+          {quoted.change ? (
+            <button
+              type="button"
+              class="button button-primary"
+              onClick={() => quoted.change && onPropose(quoted.change, quoted.result)}
+            >
+              Propose change to {quoted.result.bundle}
+            </button>
+          ) : (
+            <p class="muted">Customer already holds this bundle and options.</p>
+          )}
         </div>
       )}
     </Section>
@@ -513,12 +580,26 @@ function Invoices({ overview, onRequest }: { overview: CustomerOverview; onReque
  * The change as a modal: request → draft (or escalation, or denial) with its
  * trace → confirm → receipt with the audit position.
  */
-export function ChangeDialog({ request, quote, onClose }: { request: ChangeRequest; quote?: QuoteResult | undefined; onClose: () => void }) {
+export function ChangeDialog({
+  request,
+  quote,
+  onClose,
+}: {
+  request: ChangeRequest;
+  quote?: QuoteResult | undefined;
+  onClose: (changed: boolean) => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const closed = useRef(false);
   const [draft, setDraft] = useState<ChangeDraft | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(true);
+  const finish = () => {
+    if (closed.current) return;
+    closed.current = true;
+    onClose(Boolean(receipt || draft?.outcome === "escalated"));
+  };
 
   useEffect(() => {
     const d = dialog.current;
@@ -550,7 +631,7 @@ export function ChangeDialog({ request, quote, onClose }: { request: ChangeReque
   };
 
   return (
-    <dialog ref={dialog} class="dialog" aria-labelledby="change-title" onClose={onClose} data-testid="change-dialog">
+    <dialog ref={dialog} class="dialog" aria-labelledby="change-title" onClose={finish} data-testid="change-dialog">
       <h2 id="change-title">{humanize(request.kind)} for {request.customer_id}</h2>
       {busy && !draft && <p role="status">Asking the CRM…</p>}
       <ErrorNote error={error} />
@@ -629,7 +710,7 @@ export function ChangeDialog({ request, quote, onClose }: { request: ChangeReque
           class="button"
           onClick={() => {
             dialog.current?.close?.();
-            onClose();
+            finish();
           }}
         >
           {receipt || draft?.outcome !== "draft" ? "Close" : "Cancel"}
