@@ -43,10 +43,10 @@ for _ in 1 2 3 4 5; do
   sleep 3
 done
 [[ -n "$ok" ]] || { echo "MCP initialize with a valid token failed"; exit 1; }
-crm_rpc "$CRM_MCP_L1" '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | jq -e '.result.tools | length == 12' >/dev/null
-crm_rpc "$CRM_MCP_L2" '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | jq -e '.result.tools | length == 14' >/dev/null
+crm_rpc "$CRM_MCP_L1" '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | jq -e '.result.tools | length == 17' >/dev/null
+crm_rpc "$CRM_MCP_L2" '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | jq -e '.result.tools | length == 19' >/dev/null
 crm_rpc "$CRM_MCP_L1" '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"decide_case","arguments":{"case_id":"L2-0001","decision":"approve","reason":"x"}}}' |
   jq -e '.error.code == -32602' >/dev/null
 crm_rpc "$CRM_MCP_L1" '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_customer_overview","arguments":{"customer_id":"C-1007","verification_id":"none"}}}' |
   jq -e '.result.isError == false and .result.structuredContent.outcome == "verification_required"' >/dev/null
-echo "  initialize, 12 and 14 tools, level-2 tool refused for level 1, unverified call answered as a business outcome"
+echo "  initialize, 17 and 19 tools, level-2 tool refused for level 1, unverified call answered as a business outcome"
