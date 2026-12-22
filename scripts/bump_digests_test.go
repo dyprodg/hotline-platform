@@ -144,7 +144,7 @@ func TestBumpDigestsRealValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := []string{}
-	for _, s := range []string{"simulator", "event-gateway", "kpi-service", "wallboard-api"} {
+	for _, s := range []string{"simulator", "event-gateway", "kpi-service", "wallboard-api", "crm-service"} {
 		args = append(args, s+"="+digestA)
 	}
 	got, err := bump(t, string(content), "", args...)

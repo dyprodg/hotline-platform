@@ -3,10 +3,11 @@ image:
   # Written by scripts/bump-digests.sh in the release workflow. Every service
   # the chart deploys must be listed; CI fails if one is not pinned.
   digest:
-    simulator: sha256:c31880d70d20cc4abaa9a930f0ad5853cf2619e47149bba50d380f1a87899105
-    event-gateway: sha256:8a7a802fe1e233a1d0cd0c78d733d82a5376cd85dc44ae7babf104f584ac0f9a
-    kpi-service: sha256:2883fe9158b9b0fc74de0b7d1ca6b73b10fddaf3c5317ecf9b0eb004a4f43534
-    wallboard-api: sha256:fe809f0b0d62c31411e19ab78ae9f2a93f00416d0134ba9424a9ff2c75dd20bd
+    simulator: sha256:5e135f7a84c7392926f11750caa65f7255aab89ac7463cd5916c039cfa2c6eab
+    event-gateway: sha256:fa9a66b225df03c674e2d6f7b46f7680833a63c1fe9409d61cc3ab54189fbbe3
+    kpi-service: sha256:c4d7e2794b7d1b1177f4b083785e1388a95b1956b065d9c1b2ac97fbb5b7fa85
+    wallboard-api: sha256:a2b88f3484e63e86af5115e2078e6d2f2cfe98e9853cce3a035643cec3ba3755
+    crm-service: sha256:04da3256f1111b92a3f2141ea0561e2090b415da698d986d5e39dc40832eedeb
 ingress:
   enabled: true
   className: traefik
@@ -23,11 +24,12 @@ wallboardApi:
     # Caddy, then Traefik. Check once the proxy block is live (README).
     proxyHops: 2
 crmService:
-  # Switch on together with its digest under image.digest, after the first
-  # release has published the crm-service image (TestOrionPinsCRMServiceOnlyWhenEnabled).
-  enabled: false
+  enabled: true
   # Stays off while wallboardApi.auth is off: otherwise anyone could write.
   publicWrites: false
+monitoring:
+  prometheus:
+    enabled: true
 nats:
   storage: 3Gi
   auth:
