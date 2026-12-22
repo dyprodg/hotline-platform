@@ -1,0 +1,37 @@
+# Optional: lets Argo CD keep the in-cluster Prometheus in sync with main,
+# like argocd-application.yaml does for the chart. Prepared for the owner's
+# approval and NOT applied on the demo server: adding it is a server change
+# (CLAUDE.md). Without it, deploy/orion/monitoring.sh installs the same
+# manifests once.
+#
+#   docker exec -i k3d-hotline-server-0 kubectl apply -f - < deploy/orion/argocd-monitoring.yaml
+#
+# Then switch on monitoring.prometheus.enabled in values-orion.yaml, so
+# wallboard-api reports targets and alerts at /api/v1/monitoring/status.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: hotline-monitoring
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/dyprodg/hotline-platform.git
+    targetRevision: main
+    path: deploy/orion/monitoring
+    directory:
+      include: "*.yaml"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff: {duration: 30s, factor: 2, maxDuration: 10m}

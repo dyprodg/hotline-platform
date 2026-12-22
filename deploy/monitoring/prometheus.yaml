@@ -3,8 +3,10 @@
 # service (job = app.kubernetes.io/name). The chart's network policy lets
 # pods in the namespace "monitoring" scrape it (values: metrics).
 #
-# Not deployed anywhere by default: the demo server has no room for it.
-# Checked in CI with `promtool check config`.
+# Deployed by deploy/orion/monitoring/ (a lean Prometheus in the namespace
+# "monitoring"), which carries this file and alerts.yaml in its ConfigMap; a
+# test keeps the copies identical. Checked in CI with `promtool check config`,
+# also with the 5 s scrape interval the k3d end-to-end test uses.
 global:
   scrape_interval: 30s
   evaluation_interval: 1m

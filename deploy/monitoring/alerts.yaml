@@ -7,14 +7,18 @@
 #
 # Scrape config: deploy/monitoring/prometheus.yaml (job = the service name).
 # Runbooks: docs/monitoring.md. The Helm chart ships an identical copy in
-# files/alerts.yaml (monitoring.rules); a test fails if the two differ.
+# files/alerts.yaml (monitoring.rules), and so does the in-cluster
+# Prometheus in deploy/orion/monitoring/; a test fails if they differ.
 groups:
   - name: hotline-platform
     interval: 1m
     rules:
       # --- Targets -----------------------------------------------------------
+      # crm-service is optional (crmService.enabled). It counts here, where a
+      # target exists only when the service is deployed, but not in
+      # HotlineTargetMissing, which would fire wherever it is switched off.
       - alert: HotlineTargetDown
-        expr: up{job=~"simulator|event-gateway|kpi-service|wallboard-api"} == 0
+        expr: up{job=~"simulator|event-gateway|kpi-service|wallboard-api|crm-service"} == 0
         for: 2m
         labels:
           severity: critical
@@ -140,3 +144,83 @@ groups:
           summary: "{{ $value | printf \"%.0f\" }} logins refused by the rate limit in 10 minutes"
           description: Someone is guessing passwords, or a client is stuck in a retry loop.
           runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlineloginratelimited
+
+  # crm-service: the CRM and the MCP endpoint the voice agents call. Every
+  # rule here needs crm-service's own series, so none of them can fire where
+  # it is not deployed (crmService.enabled: false).
+  - name: hotline-crm
+    interval: 1m
+    rules:
+      - alert: HotlineCRMErrors
+        expr: |
+          sum(increase(hotline_crm_http_responses_total{code="5xx"}[5m]))
+            / clamp_min(sum(increase(hotline_crm_http_responses_total[5m])), 1) > 0.05
+          and sum(increase(hotline_crm_http_responses_total{code="5xx"}[5m])) >= 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of CRM requests fail"
+          description: crm-service answers more than 5 % of REST and MCP requests with 5xx.
+          runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlinecrmerrors
+
+      # The voice agents authenticate with a bearer token each; a normal day
+      # has no refused request at all.
+      - alert: HotlineMCPAuthFailures
+        expr: sum(increase(hotline_crm_mcp_auth_failures_total[10m])) > 20
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | printf \"%.0f\" }} MCP requests refused in 10 minutes"
+          description: Requests to /mcp arrive with a missing, unknown or rate-limited bearer token. A token was rotated without updating the agent, or someone is probing the endpoint.
+          runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlinemcpauthfailures
+
+      # Failed calls, not business outcomes: "denied" or "escalated" are
+      # answers the agent can say; "error" means it could not use the tool.
+      - alert: HotlineMCPToolErrors
+        expr: |
+          sum(increase(hotline_crm_mcp_calls_total{outcome="error"}[10m]))
+            / clamp_min(sum(increase(hotline_crm_mcp_calls_total[10m])), 1) > 0.1
+          and sum(increase(hotline_crm_mcp_calls_total{outcome="error"}[10m])) >= 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of MCP tool calls fail"
+          description: More than 10 % of the voice agents' tool calls end in an error. Callers hear the agent fail.
+          runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlinemcptoolerrors
+
+      # A caller waits in silence while a tool runs; the target is 300 ms.
+      - alert: HotlineMCPSlowToolCalls
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(hotline_crm_mcp_call_duration_seconds_bucket[5m]))) > 0.5
+          and sum(increase(hotline_crm_mcp_call_duration_seconds_count[5m])) >= 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "95 % of MCP tool calls take up to {{ $value | humanizeDuration }}"
+          description: The voice agents' tool calls take longer than half a second. Callers hear long pauses.
+          runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlinemcpslowtoolcalls
+
+      # Cases the first level escalated wait for a level-2 specialist.
+      - alert: HotlineL2QueueBacklog
+        expr: max(hotline_crm_cases_pending) > 10
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | printf \"%.0f\" }} cases wait for a level-2 decision"
+          description: The level-2 queue has held more than 10 cases for 30 minutes. Callers wait for credits, SIM swaps or technician visits.
+          runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlinel2queuebacklog
+
+      - alert: HotlineAuditChainBroken
+        expr: min(hotline_crm_audit_chain_valid) < 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: The CRM audit journal no longer verifies
+          description: A line of the hash-chained audit journal was changed, removed or cut off. Every change since that line is in doubt.
+          runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlineauditchainbroken

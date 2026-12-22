@@ -1,0 +1,12 @@
+# The lean in-cluster Prometheus lives in its own namespace. The chart's
+# metrics policy admits scrapes from it (values: metrics.scraperNamespaceLabels
+# matches the automatic kubernetes.io/metadata.name label). Pods here must
+# meet the "restricted" Pod Security Standard.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    app.kubernetes.io/part-of: hotline-monitoring
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest

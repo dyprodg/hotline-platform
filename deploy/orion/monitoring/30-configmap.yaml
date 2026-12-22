@@ -1,0 +1,273 @@
+# Generated from deploy/monitoring/prometheus.yaml and alerts.yaml. Do not
+# edit: change the sources and run
+#   go test ./internal/monitoring/ -run TestRulesShippedToTheInClusterPrometheus -update
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: prometheus
+    app.kubernetes.io/part-of: hotline-monitoring
+data:
+  alerts.yaml: |
+    # Alert rules for the hotline platform, in the Prometheus rule-file format.
+    #
+    # Tested by internal/monitoring/alerts_test.go: simulated weeks and planted
+    # incidents are turned into scrape series and evaluated with promtool. Every
+    # alert must fire within the time named in its runbook entry, and the normal
+    # week must not raise a single one. Thresholds come from those simulations.
+    #
+    # Scrape config: deploy/monitoring/prometheus.yaml (job = the service name).
+    # Runbooks: docs/monitoring.md. The Helm chart ships an identical copy in
+    # files/alerts.yaml (monitoring.rules), and so does the in-cluster
+    # Prometheus in deploy/orion/monitoring/; a test fails if they differ.
+    groups:
+      - name: hotline-platform
+        interval: 1m
+        rules:
+          # --- Targets -----------------------------------------------------------
+          # crm-service is optional (crmService.enabled). It counts here, where a
+          # target exists only when the service is deployed, but not in
+          # HotlineTargetMissing, which would fire wherever it is switched off.
+          - alert: HotlineTargetDown
+            expr: up{job=~"simulator|event-gateway|kpi-service|wallboard-api|crm-service"} == 0
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "{{ $labels.job }} does not answer scrapes"
+              description: "{{ $labels.instance }} has failed every scrape for 2 minutes."
+              runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlinetargetdown
+
+          - alert: HotlineTargetMissing
+            expr: |
+              absent(up{job="simulator"})
+              or absent(up{job="event-gateway"})
+              or absent(up{job="kpi-service"})
+              or absent(up{job="wallboard-api"})
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "{{ $labels.job }} has no scrape target"
+              description: "Prometheus has not discovered any {{ $labels.job }} pod for 2 minutes."
+              runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlinetargetmissing
+
+          # --- Event stream ------------------------------------------------------
+          # Agents are logged in, so the hotline is open and events must flow.
+          # The quietest stretch of the normal week, after closing, is 15 minutes.
+          - alert: HotlineNoEventsIngested
+            expr: |
+              sum(increase(hotline_gateway_events_total{result="valid"}[20m])) == 0
+              and on() sum(hotline_agents_logged_in) > 0
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              summary: No events reached the platform for 20 minutes during opening hours
+              description: "{{ with query \"sum(hotline_agents_logged_in)\" }}{{ . | first | value }}{{ end }} agents are logged in, but the event gateway has forwarded nothing. The simulator or NATS is stalled."
+              runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlinenoeventsingested
+
+          - alert: HotlineDeadLetters
+            expr: |
+              sum(increase(hotline_gateway_events_total{result="invalid"}[10m]))
+                / clamp_min(sum(increase(hotline_gateway_events_total{result=~"valid|invalid"}[10m])), 1) > 0.01
+              and sum(increase(hotline_gateway_events_total{result="invalid"}[10m])) >= 5
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $value | humanizePercentage }} of events break the contract"
+              description: The event gateway sends more than 1 % of events to the dead-letter subject. A producer changed its format.
+              runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlinedeadletters
+
+          - alert: HotlineEventBacklog
+            expr: max(hotline_gateway_pending_events) > 1000 or max(hotline_kpi_pending_events) > 1000
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $value }} events wait to be processed"
+              description: A consumer of the event stream has fallen behind for 10 minutes.
+              runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlineeventbacklog
+
+          # --- Contact centre ----------------------------------------------------
+          # The outage queue takes at most 13 contacts in 15 minutes in every
+          # simulated normal week; a grid outage brings over 50.
+          - alert: HotlineOutageCallSurge
+            expr: sum(increase(hotline_queue_contacts_total{queue="q-outage",outcome="offered"}[15m])) > 30
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              summary: "{{ $value | printf \"%.0f\" }} outage calls in 15 minutes"
+              description: Callers report an outage. Check the grid status and switch the outage announcement on.
+              runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlineoutagecallsurge
+
+          # All queues over one hour: the normal week peaks at 0.28.
+          - alert: HotlineHighAbandonRate
+            expr: |
+              sum(increase(hotline_queue_contacts_total{outcome="abandoned"}[1h]))
+                / clamp_min(sum(increase(hotline_queue_contacts_total{outcome=~"answered|abandoned"}[1h])), 1) > 0.4
+              and sum(increase(hotline_queue_contacts_total{outcome="offered"}[1h])) >= 50
+            for: 15m
+            labels:
+              severity: critical
+            annotations:
+              summary: "{{ $value | humanizePercentage }} of callers hang up"
+              description: The abandon rate over the last hour is above 40 %. Demand exceeds staffing.
+              runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlinehighabandonrate
+
+          # All queues over one hour: the normal week never drops below 0.34.
+          - alert: HotlineServiceLevelBreach
+            expr: |
+              sum(increase(hotline_queue_contacts_total{outcome="answered_in_sl"}[1h]))
+                / clamp_min(sum(increase(hotline_queue_contacts_total{outcome=~"answered|abandoned"}[1h]))
+                  - sum(increase(hotline_queue_contacts_total{outcome="short_abandoned"}[1h])), 1) < 0.25
+              and sum(increase(hotline_queue_contacts_total{outcome="offered"}[1h])) >= 50
+            for: 15m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Service level {{ $value | humanizePercentage }} over the last hour"
+              description: Fewer than a quarter of callers are answered within the threshold.
+              runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlineservicelevelbreach
+
+          # --- Wallboard API -----------------------------------------------------
+          - alert: HotlineWallboardErrors
+            expr: |
+              sum(increase(hotline_wallboard_http_responses_total{code="5xx"}[5m]))
+                / clamp_min(sum(increase(hotline_wallboard_http_responses_total[5m])), 1) > 0.05
+              and sum(increase(hotline_wallboard_http_responses_total{code="5xx"}[5m])) >= 10
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $value | humanizePercentage }} of wallboard requests fail"
+              description: wallboard-api answers more than 5 % of requests with 5xx.
+              runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlinewallboarderrors
+
+          - alert: HotlineLoginRateLimited
+            expr: sum(increase(hotline_wallboard_logins_total{result="rate_limited"}[10m])) > 20
+            for: 1m
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $value | printf \"%.0f\" }} logins refused by the rate limit in 10 minutes"
+              description: Someone is guessing passwords, or a client is stuck in a retry loop.
+              runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlineloginratelimited
+
+      # crm-service: the CRM and the MCP endpoint the voice agents call. Every
+      # rule here needs crm-service's own series, so none of them can fire where
+      # it is not deployed (crmService.enabled: false).
+      - name: hotline-crm
+        interval: 1m
+        rules:
+          - alert: HotlineCRMErrors
+            expr: |
+              sum(increase(hotline_crm_http_responses_total{code="5xx"}[5m]))
+                / clamp_min(sum(increase(hotline_crm_http_responses_total[5m])), 1) > 0.05
+              and sum(increase(hotline_crm_http_responses_total{code="5xx"}[5m])) >= 10
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $value | humanizePercentage }} of CRM requests fail"
+              description: crm-service answers more than 5 % of REST and MCP requests with 5xx.
+              runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlinecrmerrors
+
+          # The voice agents authenticate with a bearer token each; a normal day
+          # has no refused request at all.
+          - alert: HotlineMCPAuthFailures
+            expr: sum(increase(hotline_crm_mcp_auth_failures_total[10m])) > 20
+            for: 1m
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $value | printf \"%.0f\" }} MCP requests refused in 10 minutes"
+              description: Requests to /mcp arrive with a missing, unknown or rate-limited bearer token. A token was rotated without updating the agent, or someone is probing the endpoint.
+              runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlinemcpauthfailures
+
+          # Failed calls, not business outcomes: "denied" or "escalated" are
+          # answers the agent can say; "error" means it could not use the tool.
+          - alert: HotlineMCPToolErrors
+            expr: |
+              sum(increase(hotline_crm_mcp_calls_total{outcome="error"}[10m]))
+                / clamp_min(sum(increase(hotline_crm_mcp_calls_total[10m])), 1) > 0.1
+              and sum(increase(hotline_crm_mcp_calls_total{outcome="error"}[10m])) >= 5
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $value | humanizePercentage }} of MCP tool calls fail"
+              description: More than 10 % of the voice agents' tool calls end in an error. Callers hear the agent fail.
+              runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlinemcptoolerrors
+
+          # A caller waits in silence while a tool runs; the target is 300 ms.
+          - alert: HotlineMCPSlowToolCalls
+            expr: |
+              histogram_quantile(0.95, sum by (le) (rate(hotline_crm_mcp_call_duration_seconds_bucket[5m]))) > 0.5
+              and sum(increase(hotline_crm_mcp_call_duration_seconds_count[5m])) >= 10
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "95 % of MCP tool calls take up to {{ $value | humanizeDuration }}"
+              description: The voice agents' tool calls take longer than half a second. Callers hear long pauses.
+              runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlinemcpslowtoolcalls
+
+          # Cases the first level escalated wait for a level-2 specialist.
+          - alert: HotlineL2QueueBacklog
+            expr: max(hotline_crm_cases_pending) > 10
+            for: 30m
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $value | printf \"%.0f\" }} cases wait for a level-2 decision"
+              description: The level-2 queue has held more than 10 cases for 30 minutes. Callers wait for credits, SIM swaps or technician visits.
+              runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlinel2queuebacklog
+
+          - alert: HotlineAuditChainBroken
+            expr: min(hotline_crm_audit_chain_valid) < 1
+            for: 1m
+            labels:
+              severity: critical
+            annotations:
+              summary: The CRM audit journal no longer verifies
+              description: A line of the hash-chained audit journal was changed, removed or cut off. Every change since that line is in doubt.
+              runbook_url: https://github.com/dyprodg/hotline-platform/blob/main/docs/monitoring.md#hotlineauditchainbroken
+  prometheus.yaml: |
+    # A minimal Prometheus for the platform, as the alert rules expect it: the
+    # ops port (8081) of every pod in the namespace "hotline", one job per
+    # service (job = app.kubernetes.io/name). The chart's network policy lets
+    # pods in the namespace "monitoring" scrape it (values: metrics).
+    #
+    # Deployed by deploy/orion/monitoring/ (a lean Prometheus in the namespace
+    # "monitoring"), which carries this file and alerts.yaml in its ConfigMap; a
+    # test keeps the copies identical. Checked in CI with `promtool check config`,
+    # also with the 5 s scrape interval the k3d end-to-end test uses.
+    global:
+      scrape_interval: 30s
+      evaluation_interval: 1m
+
+    rule_files:
+      - alerts.yaml
+
+    scrape_configs:
+      - job_name: hotline
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names: [hotline]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_part_of]
+            regex: hotline-platform
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_container_port_name]
+            regex: ops
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+            target_label: job
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: instance
