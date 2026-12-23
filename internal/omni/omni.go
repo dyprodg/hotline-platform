@@ -173,6 +173,10 @@ type CustomerRef struct {
 const (
 	SegmentPrivate  = "private"
 	SegmentBusiness = "business"
+	// SegmentVIP names the VIP tier of the L1 auto-resolve policy. The CRM
+	// and the inbox know private and business only; an enterprise account
+	// of the VIP roster gets the VIP tier (see TierFor).
+	SegmentVIP = "vip"
 )
 
 // knownCustomers mirrors the 20 synthetic customers of internal/telco.

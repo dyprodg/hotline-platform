@@ -39,7 +39,7 @@ func (s *Service) failWFM(w http.ResponseWriter, err error) {
 	case errors.Is(err, wfm.ErrInvalid):
 		writeError(w, http.StatusBadRequest, api.ErrBadRequest, err.Error())
 	default:
-		s.log.Error("wfm request failed", "err", err)
+		s.log.Error("wfm request failed", "err", logSafe(err.Error()))
 		writeError(w, http.StatusInternalServerError, api.ErrInternal, "internal error")
 	}
 }

@@ -535,7 +535,12 @@ func (s *InboxStore) UpdateStatus(id string, status TicketStatus, linkedCaseID s
 // clamped) from the template pool. The pool is walked in order, so the n-th
 // generated ticket after a Reset is always the same.
 func (s *InboxStore) GenerateBatch(count int) []Ticket {
-	count = max(1, min(count, MaxBatch))
+	if count > MaxBatch {
+		count = MaxBatch
+	}
+	if count < 1 {
+		count = 1
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.clock.Now()

@@ -2,7 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type CustomerOverview, setPersona } from "../api/crm.ts";
-import type { InboxStats, Ticket } from "../api/inbox.ts";
+import type { AutoResolvePreview, InboxStats, Ticket } from "../api/inbox.ts";
+import { confidenceStep, modeLabel } from "./autoresolve.tsx";
 import { formatTicketSLA, Page as InboxPage } from "./index.tsx";
 
 const NOW_ISO = "2026-12-21T10:00:00+01:00";
@@ -172,6 +173,39 @@ const MINI_OVERVIEW: CustomerOverview = {
   open_cases: [],
 };
 
+const AR_PREVIEW: AutoResolvePreview = {
+  id: "ARP-000001",
+  ticket_id: "TKT-4003",
+  customer_id: "C-1007",
+  segment: "private",
+  tier: "private",
+  tier_label: "Privat CHF 20",
+  tier_cap_rappen: 2000,
+  temper: "calm_standard",
+  mode: "simulated",
+  model: "",
+  gate_reason: "llm_no_key",
+  gate_message: "No Gemini key is mounted: zero-cost deterministic analyzer.",
+  cost_micro_chf: 0,
+  summary: "Technical · internet outage from Luca Beispiel (Privat CHF 20), tone frustrated, IT.",
+  intent: "internet_outage",
+  category: "technical",
+  sentiment: "frustrated",
+  language: "it",
+  confidence: 87,
+  min_confidence: 85,
+  risk: "medium",
+  verdict: "auto_resolve_l1",
+  action: "credit_and_resolve",
+  requested_credit_rappen: 1500,
+  proposed_credit_rappen: 1500,
+  proposed_reply: "Buongiorno Luca Beispiel\n\nCome gesto di cortesia le accreditiamo CHF 15.00.",
+  reasons: ["service outage"],
+  status: "pending",
+  created_at: NOW_ISO,
+  expires_at: NOW_ISO,
+};
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
@@ -236,6 +270,25 @@ beforeEach(() => {
       return json({
         items: [{ ...TICKET_VIP_FR, id: "TKT-4099", subject: "Generated ticket" }],
         stats: { ...SAMPLE_STATS, total: 6, open: 5 },
+      });
+    }
+    if (method === "POST" && url.endsWith("/auto-resolve/preview")) {
+      return json(AR_PREVIEW);
+    }
+    if (method === "POST" && url.endsWith("/auto-resolve/decision")) {
+      const req = body as { decision: "accept" | "deny"; reason?: string };
+      const accepted = req.decision === "accept";
+      return json({
+        preview: {
+          ...AR_PREVIEW,
+          status: accepted ? "accepted" : "denied",
+          decided_by: "lea-l1",
+          decision_reason: req.reason ?? "",
+          audit_seq: 42,
+          audit_hash: "abcdef0123456789",
+        },
+        ticket: { ...TICKET_TECH_IT, status: accepted ? "resolved" : TICKET_TECH_IT.status },
+        audit: { seq: 42, ts: NOW_ISO, actor: "lea-l1", kind: "inbox.auto_resolve_decided", hash: "abcdef0123456789", prev: "" },
       });
     }
     return json({ error: "not found", code: "not_found" }, 404);
@@ -372,5 +425,58 @@ describe("Written Inbox (/inbox)", () => {
     const list = screen.getByTestId("ticket-list");
     expect(within(list).getByTestId("ticket-row-TKT-4002")).toBeTruthy();
     expect(within(list).queryByTestId("ticket-row-TKT-4003")).toBeNull();
+  });
+
+  it("previews an L1 auto-resolve decision and accepts it", async () => {
+    render(<InboxPage />);
+    const card = await screen.findByTestId("auto-resolve-card");
+    // No preview (and no LLM spend) before the agent asks for one.
+    expect(calls.some((c) => c.url.includes("/auto-resolve/"))).toBe(false);
+    fireEvent.click(within(card).getByTestId("ar-analyze"));
+    expect(await within(card).findByTestId("ar-tier")).toBeTruthy();
+    expect(within(card).getByTestId("ar-tier").textContent).toBe("Privat CHF 20");
+    expect(within(card).getByTestId("ar-mode").textContent).toBe("Simulated · 0 CHF");
+    expect(within(card).getByTestId("ar-confidence").textContent).toBe("87%");
+    expect(within(card).getByTestId("ar-credit").textContent).toContain("15.00");
+    expect(within(card).getByTestId("ar-reply").textContent).toContain("gesto di cortesia");
+    expect(card.querySelector(".ar-meter-fill.ar-w-85.ar-meter-ok")).toBeTruthy();
+    expect(card.querySelector("[style]")).toBeNull();
+
+    fireEvent.click(within(card).getByTestId("ar-accept"));
+    await waitFor(() => expect(within(card).getByTestId("ar-outcome").textContent).toContain("audit #42"));
+    expect(calls.find((c) => c.url.endsWith("/TKT-4003/auto-resolve/decision"))?.body).toEqual({
+      decision: "accept",
+      preview_id: "ARP-000001",
+    });
+  });
+
+  it("denies an auto-resolve preview only with a reason", async () => {
+    render(<InboxPage />);
+    const card = await screen.findByTestId("auto-resolve-card");
+    fireEvent.click(within(card).getByTestId("ar-analyze"));
+    fireEvent.click(await within(card).findByTestId("ar-deny"));
+    const confirm = within(card).getByTestId("ar-deny-confirm") as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    fireEvent.input(within(card).getByTestId("ar-reason"), { target: { value: "Needs a technician first" } });
+    expect(confirm.disabled).toBe(false);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(within(card).getByTestId("ar-outcome").textContent).toContain("Denied"));
+    expect(calls.find((c) => c.url.endsWith("/auto-resolve/decision"))?.body).toEqual({
+      decision: "deny",
+      reason: "Needs a technician first",
+      preview_id: "ARP-000001",
+    });
+  });
+});
+
+describe("auto-resolve helpers", () => {
+  it("steps the confidence bar and labels the mode", () => {
+    expect(confidenceStep(87)).toBe(85);
+    expect(confidenceStep(88)).toBe(90);
+    expect(confidenceStep(-4)).toBe(0);
+    expect(confidenceStep(140)).toBe(100);
+    expect(confidenceStep(Number.NaN)).toBe(0);
+    expect(modeLabel({ mode: "simulated" })).toBe("Simulated · 0 CHF");
+    expect(modeLabel({ mode: "live_llm" })).toBe("Live LLM");
   });
 });

@@ -344,7 +344,7 @@ func (s *Service) failRTA(w http.ResponseWriter, err error) {
 	case errors.Is(err, rta.ErrInvalid), errors.Is(err, rta.ErrInvalidReasonCode):
 		writeError(w, http.StatusBadRequest, api.ErrBadRequest, err.Error())
 	default:
-		s.log.Error("rta request failed", "err", err)
+		s.log.Error("rta request failed", "err", logSafe(err.Error()))
 		writeError(w, http.StatusInternalServerError, api.ErrInternal, "internal error")
 	}
 }

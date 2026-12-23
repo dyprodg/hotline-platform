@@ -46,6 +46,18 @@ jobs:
           else
             echo "version=sha-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
           fi
+      # The public deploy board (/deploy) follows the release. Optional and
+      # never failing: without the DEPLOY_WEBHOOK_URL variable these steps
+      # are skipped, without the DEPLOY_WEBHOOK_SECRET secret the script does
+      # nothing (secrets cannot be tested in `if`). Only phase, short commit
+      # and subject are sent (internal/app/wallboard/deploy.go).
+      - name: "Deploy board: building"
+        if: ${{ vars.DEPLOY_WEBHOOK_URL != '' }}
+        continue-on-error: true
+        env:
+          DEPLOY_WEBHOOK_URL: ${{ vars.DEPLOY_WEBHOOK_URL }}
+          DEPLOY_WEBHOOK_SECRET: ${{ secrets.DEPLOY_WEBHOOK_SECRET }}
+        run: scripts/deploy-notify.sh building
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -69,6 +81,13 @@ jobs:
             *.args.VERSION=${{ steps.version.outputs.version }}
             *.cache-from=type=gha
             *.cache-to=type=gha,mode=max
+      - name: "Deploy board: signing"
+        if: ${{ vars.DEPLOY_WEBHOOK_URL != '' }}
+        continue-on-error: true
+        env:
+          DEPLOY_WEBHOOK_URL: ${{ vars.DEPLOY_WEBHOOK_URL }}
+          DEPLOY_WEBHOOK_SECRET: ${{ secrets.DEPLOY_WEBHOOK_SECRET }}
+        run: scripts/deploy-notify.sh signing
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Sign every image by digest and verify the signature
         id: sign
@@ -94,6 +113,22 @@ jobs:
           # holds the provenance and is too large for a job output.
           images=$(jq -c 'map_values(objects | {"image.name": ."image.name", "containerimage.digest": ."containerimage.digest"})' <<<"$METADATA")
           echo "images=$images" >> "$GITHUB_OUTPUT"
+      # Signed images are on GHCR; Argo CD takes over once the digest bump
+      # is merged. The cluster side (rolling_out, live) is not known here.
+      - name: "Deploy board: syncing"
+        if: ${{ vars.DEPLOY_WEBHOOK_URL != '' }}
+        continue-on-error: true
+        env:
+          DEPLOY_WEBHOOK_URL: ${{ vars.DEPLOY_WEBHOOK_URL }}
+          DEPLOY_WEBHOOK_SECRET: ${{ secrets.DEPLOY_WEBHOOK_SECRET }}
+        run: scripts/deploy-notify.sh syncing
+      - name: "Deploy board: failed"
+        if: ${{ failure() && vars.DEPLOY_WEBHOOK_URL != '' }}
+        continue-on-error: true
+        env:
+          DEPLOY_WEBHOOK_URL: ${{ vars.DEPLOY_WEBHOOK_URL }}
+          DEPLOY_WEBHOOK_SECRET: ${{ secrets.DEPLOY_WEBHOOK_SECRET }}
+        run: scripts/deploy-notify.sh failed
 
   bump:
     name: Bump digests

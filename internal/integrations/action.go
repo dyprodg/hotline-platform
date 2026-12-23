@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"sort"
 	"strings"
@@ -261,7 +262,12 @@ func (e *Executor) Invoke(ctx context.Context, req api.ActionRequest) (api.Actio
 			}
 		}
 
-		httpReq, err := http.NewRequestWithContext(ctx, action.Method, targetURL, bytes.NewBufferString(bodyStr))
+		safeURL, err := mockTargetURL(targetURL)
+		if err != nil {
+			lastErr = err
+			break
+		}
+		httpReq, err := http.NewRequestWithContext(ctx, action.Method, safeURL, bytes.NewBufferString(bodyStr))
 		if err != nil {
 			lastErr = err
 			break
@@ -278,6 +284,12 @@ func (e *Executor) Invoke(ctx context.Context, req api.ActionRequest) (api.Actio
 			}
 		}
 
+		// Explicit egress guard right before the request leaves the executor:
+		// only https to api.MockHost is ever sent, whatever the transport.
+		if httpReq.URL.Scheme != "https" || !strings.EqualFold(httpReq.URL.Host, api.MockHost) {
+			lastErr = fmt.Errorf("%w: %q (only %q allowed)", ErrNonMockHost, httpReq.URL.Host, api.MockHost)
+			break
+		}
 		resp, err := client.Do(httpReq)
 		if err != nil {
 			lastErr = err
@@ -392,4 +404,22 @@ func sleepWithContext(ctx context.Context, d time.Duration) error {
 	case <-timer.C:
 		return nil
 	}
+}
+
+// mockOrigin is the only origin actions may reach. It ends in "/" so the
+// host is fixed before any rendered path is appended.
+const mockOrigin = "https://" + api.MockHost + "/"
+
+// mockTargetURL checks that rendered targets https://api.MockHost without
+// userinfo or port and rebuilds it on the constant mockOrigin, so the host of
+// the outgoing request never comes from user input.
+func mockTargetURL(rendered string) (string, error) {
+	u, err := url.Parse(rendered)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrInvalidURL, err)
+	}
+	if u.Scheme != "https" || u.User != nil || !strings.EqualFold(u.Host, api.MockHost) {
+		return "", fmt.Errorf("%w: %q (only %q allowed)", ErrNonMockHost, u.Host, api.MockHost)
+	}
+	return mockOrigin + strings.TrimPrefix(u.RequestURI(), "/"), nil
 }

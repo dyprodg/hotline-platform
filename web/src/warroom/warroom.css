@@ -139,6 +139,29 @@
   font-weight: 600;
   font-size: var(--fs-xs);
 }
+/* Text columns wrap (the global th/td rule is nowrap), so the money column is
+   never pushed past the scroll edge; amounts themselves never break. */
+.wr-table th,
+.wr-table td {
+  white-space: normal;
+}
+.wr-contracts th,
+.wr-contracts td {
+  overflow-wrap: anywhere;
+}
+.wr-contracts .wr-num,
+.wr-contracts thead th:last-child {
+  text-align: right;
+}
+.wr-contracts .wr-num {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  width: 1%;
+  padding-left: var(--sp-3);
+}
+.wr-contracts .wr-muted {
+  display: block;
+}
 .wr-ticks {
   list-style: none;
   margin: var(--sp-3) 0 0;
@@ -194,14 +217,28 @@
 .wr-w4 {
   stroke-width: 7;
 }
+/* Labels sit on a dark pill (size from map.tsx), never on bare arcs. */
+.wr-pill {
+  fill: var(--bg-1);
+  fill-opacity: 0.88;
+  stroke: var(--edge-2);
+  stroke-width: 1;
+}
 .wr-arc-label {
-  fill: var(--ink-2);
+  fill: var(--ink-1);
   font-size: 18px;
+  font-weight: 600;
   text-anchor: middle;
   font-family: var(--font-mono);
-  paint-order: stroke;
-  stroke: var(--bg-2);
-  stroke-width: 4px;
+}
+.wr-flow-language .wr-pill {
+  stroke: var(--c-ai);
+}
+.wr-flow-site .wr-pill {
+  stroke: var(--c-info);
+}
+.wr-flow-failover .wr-pill {
+  stroke: var(--c-breach);
 }
 .wr-site circle {
   fill: var(--c-ok-bg);
@@ -219,6 +256,9 @@
 }
 .wr-site-down text {
   fill: var(--ink-3);
+}
+.wr-site-down .wr-pill {
+  stroke-dasharray: 4 3;
 }
 .wr-site-code {
   fill: var(--ink-1);
@@ -344,4 +384,71 @@
 }
 .wr-kiosk .wr-brief ol {
   font-size: 1.25rem;
+}
+
+/* Bridge: which world this page shows, and where the other one lives. */
+.wr-bridge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+  margin: 0;
+  padding: var(--sp-1) var(--sp-3);
+  border: 1px solid var(--edge-1);
+  border-radius: 999px;
+  background: var(--bg-2);
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+  justify-self: start;
+}
+.wr-bridge strong {
+  color: var(--ink-1);
+}
+.wr-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+.wr-dot-live {
+  background: var(--c-ok);
+  box-shadow: 0 0 0 3px var(--c-ok-bg);
+}
+
+/* Chaos feedback: what just happened, and the queue's answer to it. */
+.wr-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-3);
+  margin: var(--sp-3) 0 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--c-breach);
+  border-left-width: 4px;
+  border-radius: var(--r-1);
+  background: var(--c-breach-bg);
+  color: var(--ink-1);
+  font-size: var(--fs-sm);
+  animation: wr-pop 0.35s ease-out;
+}
+.wr-feedback-reset {
+  border-color: var(--edge-2);
+  background: var(--bg-3);
+}
+.wr-delta {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+.wr-delta-up {
+  color: var(--c-breach-ink);
+}
+@keyframes wr-pop {
+  from {
+    transform: translateY(-6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wr-feedback {
+    animation: none;
+  }
 }

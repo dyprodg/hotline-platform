@@ -52,6 +52,8 @@ func (s *Service) routesInbox(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/tickets/{id}/assign", s.assignTicket)
 	mux.HandleFunc("PATCH /v1/tickets/{id}/status", s.updateTicketStatus)
 	mux.HandleFunc("POST /v1/tickets/generate", s.generateTickets)
+	mux.HandleFunc("POST /v1/tickets/{id}/auto-resolve/preview", s.autoResolvePreview)
+	mux.HandleFunc("POST /v1/tickets/{id}/auto-resolve/decision", s.autoResolveDecision)
 
 	mux.HandleFunc("GET /v1/portal/customers/{id}", s.portalCustomer)
 	mux.HandleFunc("POST /v1/portal/customers/{id}/submit", s.portalSubmit)

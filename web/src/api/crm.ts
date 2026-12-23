@@ -47,6 +47,7 @@ export type EventKind =
   | "agent.policy_changed"
   | "mcp.call"
   | "demo.reset"
+  | "inbox.auto_resolve_decided"
   // v3: accounts, the editable catalog, master data, lifecycle and billing.
   | "user.created"
   | "user.updated"

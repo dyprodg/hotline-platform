@@ -164,6 +164,65 @@ export interface PortalSelfServiceActionRequest {
   action: RemoteAction;
 }
 
+// L1 auto-resolve (Decision Preview + Accept / Deny).
+export type AutoResolveTier = "private" | "business" | "vip";
+export type AutoResolveTemper = "calm_standard" | "sla_focused" | "proactive_warm";
+export type AutoResolveVerdict = "auto_resolve_l1" | "escalate_l2";
+export type AutoResolveAction = "resolve_with_reply" | "credit_and_resolve" | "escalate_l2";
+export type AutoResolveRisk = "low" | "medium" | "high";
+export type AutoResolveMode = "simulated" | "live_llm";
+export type AutoResolveStatus = "pending" | "executing" | "accepted" | "denied" | "superseded";
+
+export interface AutoResolvePreview {
+  id: string;
+  ticket_id: string;
+  customer_id: string;
+  segment: string;
+  tier: AutoResolveTier;
+  tier_label: string;
+  tier_cap_rappen: number;
+  temper: AutoResolveTemper;
+  mode: AutoResolveMode;
+  model: string;
+  gate_reason: string;
+  gate_message: string;
+  cost_micro_chf: number;
+  summary: string;
+  intent: string;
+  category: Category;
+  sentiment: Sentiment;
+  language: string;
+  confidence: number;
+  min_confidence: number;
+  risk: AutoResolveRisk;
+  verdict: AutoResolveVerdict;
+  action: AutoResolveAction;
+  requested_credit_rappen: number;
+  proposed_credit_rappen: number;
+  proposed_reply: string;
+  reasons: string[];
+  status: AutoResolveStatus;
+  created_at: string;
+  expires_at: string;
+  decided_by?: string;
+  decision_reason?: string;
+  decided_at?: string;
+  audit_seq?: number;
+  audit_hash?: string;
+}
+
+export interface AutoResolveDecisionRequest {
+  decision: "accept" | "deny";
+  reason?: string;
+  preview_id?: string;
+}
+
+export interface AutoResolveDecisionResponse {
+  preview: AutoResolvePreview;
+  ticket: Ticket;
+  audit: { seq: number; ts: string; actor: string; kind: string; hash: string; prev: string };
+}
+
 const enc = (value: string) => encodeURIComponent(value);
 
 function ticketQuery(filter: TicketFilter = {}): string {
@@ -193,6 +252,10 @@ export const inboxApi = {
     request<Ticket>("PATCH", `/tickets/${enc(ticketId)}/status`, body, o),
   generate: (count = 3, o?: RequestOptions) =>
     request<TicketListResponse>("POST", "/tickets/generate", { count }, o),
+  autoResolvePreview: (ticketId: string, o?: RequestOptions) =>
+    request<AutoResolvePreview>("POST", `/tickets/${enc(ticketId)}/auto-resolve/preview`, {}, o),
+  autoResolveDecision: (ticketId: string, body: AutoResolveDecisionRequest, o?: RequestOptions) =>
+    request<AutoResolveDecisionResponse>("POST", `/tickets/${enc(ticketId)}/auto-resolve/decision`, body, o),
 };
 
 export const portalApi = {

@@ -323,7 +323,7 @@ func (e *Engine) apply(en api.AuditEntry) error {
 				delete(st.Verifications, k)
 			}
 		}
-	case api.EventDiagnosticsRun, api.EventCustomerViewed, api.EventQuoteCreated, api.EventMCPCall:
+	case api.EventDiagnosticsRun, api.EventCustomerViewed, api.EventQuoteCreated, api.EventMCPCall, api.EventInboxDecision:
 		// audited only
 	case api.EventRemoteAction:
 		var p actionPayload
