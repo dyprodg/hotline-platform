@@ -13,7 +13,7 @@ import (
 	"github.com/dyprodg/hotline-platform/internal/telco/api"
 )
 
-const demoCustomerPassword = "demo-helvetiatel" //nolint:gosec // the public demo credential of crm-service
+const demoCustomerPassword = "demo-helvetiatel"
 
 // customerLogin signs a demo customer in and returns the session cookie.
 func (e *crmEnv) customerLogin(login, password string) (*http.Cookie, *httptest.ResponseRecorder) {

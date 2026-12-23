@@ -499,7 +499,7 @@ func (c *customerRealm) call(ctx context.Context, method, path, query, customer 
 	if len(clientAddr) > 0 && clientAddr[0] != "" {
 		req.Header.Set(clientHeader, clientAddr[0])
 	}
-	resp, err := c.client.Do(req)
+	resp, err := c.client.Do(req) //nolint:gosec // CRMAddr is operator-configured internal service address
 	if err != nil {
 		return 0, upstreamAnswer{}, err
 	}

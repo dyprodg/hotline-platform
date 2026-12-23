@@ -237,10 +237,10 @@ func (s *Service) liveCatalog() (telco.Catalog, string) {
 	v := s.eng.Catalog()
 	h := fnv.New32a()
 	for _, p := range v.Products {
-		fmt.Fprintf(h, "%s:%d:%d:%t;", p.Code, p.MonthlyRappen, p.OneOffRappen, p.Active)
+		_, _ = fmt.Fprintf(h, "%s:%d:%d:%t;", p.Code, p.MonthlyRappen, p.OneOffRappen, p.Active)
 	}
 	for _, b := range v.Bundles {
-		fmt.Fprintf(h, "%s:%d;", b.Code, b.DiscountRappen)
+		_, _ = fmt.Fprintf(h, "%s:%d;", b.Code, b.DiscountRappen)
 	}
 	return telco.Catalog{Products: v.Products, Bundles: v.Bundles, FamilyDiscountPercent: v.FamilyDiscountPercent},
 		fmt.Sprintf("c-%08x", h.Sum32())
