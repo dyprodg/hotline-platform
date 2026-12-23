@@ -77,6 +77,9 @@ const (
 	EventPolicyChanged    EventKind = "agent.policy_changed"
 	EventMCPCall          EventKind = "mcp.call"
 	EventDemoReset        EventKind = "demo.reset"
+	// EventInboxDecision records a human Accept or Deny on an L1
+	// auto-resolve preview of the written inbox. Audited only.
+	EventInboxDecision EventKind = "inbox.auto_resolve_decided"
 )
 
 // Event kinds of v3: accounts, the editable catalog, customer master data,

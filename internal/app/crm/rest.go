@@ -441,6 +441,7 @@ func (s *Service) reset(w http.ResponseWriter, r *http.Request) {
 	}
 	s.wfm.Reset()
 	s.inbox.Reset()
+	s.autoRes.Reset()
 	s.roleplay.Reset()
 	s.finops.Reset()
 	s.voice.reset()

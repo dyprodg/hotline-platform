@@ -490,6 +490,9 @@ type FinOpsStore struct {
 	// Live calls authorized today whose bill has not arrived yet.
 	authDay   string
 	authCount int
+	// llm is the live LLM spend (auto-resolve previews), oldest first.
+	llm    []llmSpend
+	nextLM int
 }
 
 // NewFinOpsStore returns a store with the default price list, the default
@@ -506,6 +509,7 @@ func (s *FinOpsStore) Reset() {
 	defer s.mu.Unlock()
 	s.pricing, s.budget = DefaultPricing(), DefaultBudget()
 	s.calls, s.nextNo, s.authDay, s.authCount = nil, firstCallNo, "", 0
+	s.llm, s.nextLM = nil, 0
 	now := s.clock.Now()
 	for _, d := range demoCalls {
 		rec := CallCostRecord{
@@ -590,6 +594,16 @@ func (s *FinOpsStore) usage(now time.Time) BudgetUsage {
 	}
 	if s.authDay == day {
 		u.LiveCallsToday = max(u.LiveCallsToday, s.authCount)
+	}
+	for _, l := range s.llm {
+		at := l.at.In(Zurich)
+		if at.Format("2006-01") != month {
+			continue
+		}
+		u.MonthlySpentMicroCHF += l.microCHF
+		if at.Format(time.DateOnly) == day {
+			u.DailySpentMicroCHF += l.microCHF
+		}
 	}
 	return u
 }
