@@ -1,0 +1,580 @@
+/* The live wallboard (/) as a war room. Panels on a grid that follows the
+   canvas width: one column on a phone, 12 on 1440 px, 16 on 1920 px and 20
+   on 2560 px, where the Erlang panel takes a column of its own instead of
+   making the tiles larger. From 100rem wide and 52rem high everything fits
+   one screen without scrolling; the queue table then scrolls inside its
+   panel. Part of the shell: the wallboard is the first page. */
+.wb {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+/* Status strip */
+.wb-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 1.25rem;
+  min-block-size: 2.5rem;
+  padding: 0.375rem 0.875rem;
+  border: 1px solid var(--edge-1);
+  border-radius: var(--r-2);
+  background: var(--bg-1);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+.wb-head .badge {
+  font-size: var(--fs-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.badge-live .badge-dot {
+  color: var(--good);
+  animation: pulse 2s var(--ease-out) infinite;
+}
+
+.wb-head .monitoring {
+  flex-wrap: nowrap;
+  gap: 0.25rem 1rem;
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: inherit;
+}
+
+.wb-head .monitoring-alerts {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.wb-head .page-note {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: hidden;
+  color: var(--c-warn-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-asof {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Grid and panels */
+.wb-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-3);
+}
+
+.wb-grid > .section {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 0.75rem 1rem 1rem;
+  border: 1px solid var(--edge-1);
+  border-radius: var(--r-2);
+  background: var(--bg-2);
+  box-shadow: inset 0 1px 0 var(--edge-hi);
+}
+
+.wb-grid > [data-tone="warn"] {
+  border-color: color-mix(in oklch, var(--c-warn) 65%, transparent);
+}
+
+.wb-grid > [data-tone="breach"] {
+  border-color: color-mix(in oklch, var(--c-breach) 75%, transparent);
+  animation: breathe 1.6s var(--ease-out) 3;
+}
+
+@keyframes breathe {
+  50% {
+    border-color: color-mix(in oklch, var(--c-breach) 25%, transparent);
+  }
+}
+
+.wb-grid .section-head {
+  flex: none;
+  flex-wrap: nowrap;
+  margin-block-end: 0.625rem;
+}
+
+.wb-grid .section-head h2 {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.wb-grid .section-head p {
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Figures */
+.kpi {
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.stale .kpi {
+  color: var(--ink-2);
+}
+
+/* Outdated figures are hatched too, so it shows from across the room. */
+.stale .wb-grid > .section {
+  background-image: repeating-linear-gradient(135deg, transparent 0 14px, var(--hover) 14px 16px);
+}
+
+.tone {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.tone[data-tone="ok"] {
+  color: var(--c-ok);
+}
+
+.tone[data-tone="warn"] {
+  color: var(--c-warn-ink);
+}
+
+.tone[data-tone="breach"] {
+  color: var(--c-breach-ink);
+  font-weight: 750;
+}
+
+/* Hero panels */
+.hero {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-block-size: 0;
+}
+
+.hero dt,
+.hero-foot dt {
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+
+.wb .hero-value {
+  margin: 0.125rem 0 0;
+  font-size: clamp(3rem, min(20cqi, 12vh), 9rem);
+  letter-spacing: -0.045em;
+  line-height: 0.95;
+}
+
+.trend {
+  min-block-size: 1.25rem;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.trend[data-good="true"] {
+  color: var(--c-ok);
+}
+
+.trend[data-good="false"] {
+  color: var(--c-breach-ink);
+}
+
+.hero-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 0.5rem 1rem;
+  margin-block-start: auto;
+  padding-block-start: 0.5rem;
+}
+
+.hero-foot .stat-value {
+  font-size: clamp(1.25rem, 9cqi, 2.25rem);
+  font-weight: 650;
+}
+
+.hero-target {
+  display: grid;
+  justify-items: end;
+  gap: 0.25rem;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  text-align: end;
+}
+
+.gauge {
+  inline-size: clamp(6rem, 42cqi, 11rem);
+  overflow: visible;
+}
+
+.gauge path {
+  fill: none;
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+
+.gauge-track {
+  stroke: var(--line);
+}
+
+.gauge-arc {
+  stroke: var(--c-info);
+  transition: stroke-dasharray var(--t-slow) var(--ease-out);
+}
+
+[data-tone="ok"] .gauge-arc {
+  stroke: var(--c-ok);
+}
+
+[data-tone="warn"] .gauge-arc {
+  stroke: var(--c-warn);
+}
+
+[data-tone="breach"] .gauge-arc {
+  stroke: var(--c-breach);
+}
+
+.gauge .gauge-target {
+  stroke: var(--ink-1);
+  stroke-width: 2.5;
+  stroke-linecap: butt;
+}
+
+/* Agents: one stacked bar, readable from the back of the room. */
+.stack {
+  display: block;
+  inline-size: 100%;
+  block-size: 0.875rem;
+  margin-block-end: 0.75rem;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.stack-track {
+  fill: var(--bg-inset);
+}
+
+.seg {
+  stroke: var(--bg-2);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+  transition: width var(--t-slow) var(--ease-out), x var(--t-slow) var(--ease-out);
+}
+
+.seg-interacting {
+  fill: var(--c-voice);
+  background: var(--c-voice);
+}
+
+.seg-idle {
+  fill: var(--c-ok);
+  background: var(--c-ok);
+}
+
+.seg-off-queue {
+  fill: var(--ink-3);
+  background: var(--ink-3);
+}
+
+.seg-break {
+  fill: var(--c-warn);
+  background: var(--c-warn);
+}
+
+.seg-meal {
+  fill: var(--c-portal);
+  background: var(--c-portal);
+}
+
+.wb-agents .bars {
+  gap: 0.25rem;
+}
+
+.wb-agents .bars > div {
+  align-items: baseline;
+  padding-block: 0.125rem;
+}
+
+.wb-agents .bars dt {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ink-2);
+}
+
+.wb-agents .bars dd {
+  display: block;
+  font-size: var(--fs-lg);
+  font-weight: 650;
+}
+
+.wb-agents .key {
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  margin: 0;
+  border-radius: 2px;
+}
+
+.wb-interval .stats-stack .stat {
+  border-color: var(--edge-1);
+}
+
+.wb-interval .stat-value {
+  font-size: clamp(1.25rem, 10cqi, 2.25rem);
+  font-weight: 650;
+}
+
+/* KPI tiles: 2, 4 or 8 in a row, by the panel's own width. */
+.tiles {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: var(--sp-2);
+}
+
+@container (min-width: 34rem) {
+  .tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 72rem) {
+  .tiles {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.375rem;
+  min-inline-size: 0;
+  min-block-size: 5.25rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--edge-1);
+  border-radius: var(--r-1);
+  background: var(--bg-3);
+}
+
+.tile[data-tone="warn"] {
+  box-shadow: inset 3px 0 0 var(--c-warn);
+}
+
+.tile[data-tone="breach"] {
+  box-shadow: inset 3px 0 0 var(--c-breach);
+}
+
+.tile dt {
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  text-transform: uppercase;
+}
+
+.tile dd {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+}
+
+.tile .kpi {
+  font-size: clamp(1.5rem, 4.2cqi, 2.75rem);
+}
+
+/* Erlang panel: control and table side by side once the panel is wide
+   enough, the table compact so it never runs out of its panel. */
+.wb .deflection {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem 1.5rem;
+}
+
+@container (min-width: 34rem) {
+  .wb .deflection {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  }
+}
+
+.wb-defl table {
+  font-size: var(--fs-sm);
+}
+
+.wb-defl .section-head {
+  flex-wrap: wrap;
+}
+
+.wb .deflection-note {
+  min-block-size: 0;
+}
+
+.wb .deflection-control input[type="range"] {
+  accent-color: var(--c-ai);
+}
+
+.wb-defl :is(th, td) {
+  padding: 0.3rem 0 0.3rem 0.75rem;
+}
+
+/* Queue table: the most urgent queue on top, a glyph per row, heat behind
+   the waiting count. */
+.wb-queues .table-box {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+}
+
+.wb-queues table {
+  font-size: var(--fs-md);
+}
+
+.wb-queues :is(th, td) {
+  padding-block: 0.4rem;
+}
+
+.glyph {
+  display: inline-block;
+  inline-size: 1.25em;
+  font-size: 0.85em;
+}
+
+[data-tone="ok"] > th .glyph {
+  color: var(--c-ok);
+}
+
+[data-tone="warn"] > th .glyph {
+  color: var(--c-warn);
+}
+
+[data-tone="breach"] > th {
+  color: var(--c-breach-ink);
+}
+
+.wb td[data-heat] {
+  color: var(--ink-1);
+}
+
+td[data-heat="1"] {
+  background: color-mix(in oklch, var(--c-warn) 12%, transparent);
+}
+
+td[data-heat="2"] {
+  background: color-mix(in oklch, var(--c-warn) 24%, transparent);
+}
+
+td[data-heat="3"] {
+  background: color-mix(in oklch, var(--c-breach) 20%, transparent);
+}
+
+td[data-heat="4"] {
+  background: color-mix(in oklch, var(--c-breach) 30%, transparent);
+}
+
+/* desk: 1440 px */
+@container canvas (min-width: 64rem) {
+  .wb-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+  .wb-hero,
+  .wb-agents,
+  .wb-interval {
+    grid-column: span 4;
+  }
+  .wb-kpis {
+    grid-column: span 8;
+  }
+  .wb-queues,
+  .wb-defl {
+    grid-column: 1 / -1;
+  }
+}
+
+/* wide: 1920 px, and one screen without scrolling when it is high enough. */
+@container canvas (min-width: 100rem) {
+  .wb-grid {
+    grid-template-columns: repeat(16, minmax(0, 1fr));
+  }
+  .wb-kpis {
+    grid-column: 1 / span 10;
+  }
+  .wb-defl {
+    grid-column: 11 / -1;
+    grid-row: 2;
+  }
+
+  @media (min-height: 52rem) {
+    .wb {
+      block-size: calc(100dvh - var(--topbar-h) - var(--foot-h) - 2 * var(--pad));
+    }
+    .wb-head {
+      flex-wrap: nowrap;
+    }
+    .wb > :last-child {
+      flex: 1;
+      min-block-size: 0;
+    }
+    .wb-grid {
+      block-size: 100%;
+      grid-template-rows: minmax(0, 1fr) minmax(0, 0.95fr) minmax(0, 1.3fr);
+    }
+    .wb-grid > .section {
+      overflow: hidden;
+    }
+    .wb-grid > :is(.wb-defl, .wb-queues) {
+      overflow: auto;
+    }
+  }
+}
+
+/* ultra: 2560 px and TV. More information, not larger numbers. */
+@container canvas (min-width: 140rem) {
+  .wb-grid {
+    grid-template-columns: repeat(20, minmax(0, 1fr));
+  }
+  .wb-kpis {
+    grid-column: 1 / span 16;
+  }
+  .wb-defl {
+    grid-column: 17 / -1;
+    grid-row: 1 / span 2;
+  }
+}
+
+@media (forced-colors: active) {
+  .seg,
+  .wb-agents .key {
+    fill: CanvasText;
+    background: CanvasText;
+  }
+  .gauge-arc {
+    stroke: Highlight;
+  }
+}

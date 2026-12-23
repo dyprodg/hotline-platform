@@ -1,9 +1,10 @@
 // Two small SVG charts on a shared frame. Pointer and arrow keys move the same
 // readout; the table under each chart holds every value as text.
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { Figure } from "../format.ts";
+import "./report.css";
 
 export interface Series {
   name: string;
@@ -67,6 +68,17 @@ function Chart(props: ChartProps & { ticks: number[]; tickFormat?: (tick: number
   const every = Math.ceil(44 / band);
   const last = labels.length - 1;
   const current = active !== null && active <= last ? active : null;
+  const tip = useRef<HTMLDivElement>(null);
+  // The readout follows the pointer through custom properties set by CSSOM:
+  // no style attribute, so the policy style-src 'self' holds.
+  useLayoutEffect(() => {
+    const style = tip.current?.style;
+    if (!style || current === null) return;
+    const x = frame.center(current);
+    const left = x < width / 2;
+    style.setProperty("--tip-start", left ? `${x + 14}px` : "auto");
+    style.setProperty("--tip-end", left ? "auto" : `${width - x + 14}px`);
+  });
 
   const onPointerMove = (event: PointerEvent) => {
     const x = event.clientX - (event.currentTarget as Element).getBoundingClientRect().left;
@@ -148,12 +160,7 @@ function Chart(props: ChartProps & { ticks: number[]; tickFormat?: (tick: number
             ))}
           {props.children(frame)}
         </svg>
-        <div
-          class="tooltip"
-          role="status"
-          hidden={current === null}
-          style={current === null ? {} : tooltipPosition(frame.center(current), width)}
-        >
+        <div class="tooltip" role="status" hidden={current === null} ref={tip}>
           {current !== null && (
             <>
               <p>{labels[current]}</p>
@@ -197,10 +204,6 @@ function Chart(props: ChartProps & { ticks: number[]; tickFormat?: (tick: number
 }
 
 /** Beside the hovered band, on the side with more room. */
-function tooltipPosition(x: number, width: number) {
-  return x < width / 2 ? { left: `${x + 14}px`, right: "auto" } : { left: "auto", right: `${width - x + 14}px` };
-}
-
 /** A column with round upper corners that stands on y0. */
 function column(x: number, width: number, y0: number, y1: number, round: boolean): string {
   const r = round ? Math.min(4, width / 2, y0 - y1) : 0;

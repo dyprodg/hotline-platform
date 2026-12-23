@@ -4,77 +4,39 @@
    WCAG AA contrast in both light and dark colour schemes. */
 
 .wfm {
-  --wfm-under-bg: #fdebe8;
-  --wfm-under-ink: #9e1e03;
-  --wfm-under-border: #d9411e;
-  --wfm-opt-bg: #e8f5eb;
-  --wfm-opt-ink: #066315;
-  --wfm-opt-border: #08801a;
-  --wfm-over-bg: #eef1f5;
-  --wfm-over-ink: #3e4752;
-  --wfm-over-border: #8b95a3;
-  --wfm-warn-bg: #fdf4e3;
-  --wfm-warn-ink: #7d4a00;
-  --wfm-info-bg: #eaf1fa;
-  --wfm-info-ink: #1a4f94;
+  --wfm-under-bg: light-dark(#fdebe8, #361914);
+  --wfm-under-ink: light-dark(#9e1e03, #ffb3a3);
+  --wfm-under-border: light-dark(#d9411e, #ff5a38);
+  --wfm-opt-bg: light-dark(#e8f5eb, #132c19);
+  --wfm-opt-ink: light-dark(#066315, #8ce899);
+  --wfm-opt-border: light-dark(#08801a, #45c558);
+  --wfm-over-bg: light-dark(#eef1f5, #22262b);
+  --wfm-over-ink: light-dark(#3e4752, #c6ccd4);
+  --wfm-over-border: light-dark(#8b95a3, #6b727b);
+  --wfm-warn-bg: light-dark(#fdf4e3, #2f230e);
+  --wfm-warn-ink: light-dark(#7d4a00, #f7c76e);
+  --wfm-info-bg: light-dark(#eaf1fa, #15253a);
+  --wfm-info-ink: light-dark(#1a4f94, #9bc4f5);
 
-  --wfm-act-on_queue: #2a6fc4;
-  --wfm-act-break: #c47a00;
-  --wfm-act-lunch: #6b7280;
-  --wfm-act-written: #6b46c1;
-  --wfm-act-training: #0d7a72;
-  --wfm-act-meeting: #3b5998;
-  --wfm-act-sick: #d93014;
-  --wfm-act-vacation: #8a5a00;
+  --wfm-act-on_queue: light-dark(#2a6fc4, #4a90e0);
+  --wfm-act-break: light-dark(#c47a00, #e5a024);
+  --wfm-act-lunch: light-dark(#6b7280, #8b949e);
+  --wfm-act-written: light-dark(#6b46c1, #9b7aea);
+  --wfm-act-training: light-dark(#0d7a72, #2bb3a9);
+  --wfm-act-meeting: light-dark(#3b5998, #6b8dd6);
+  --wfm-act-sick: light-dark(#d93014, #ff5a38);
+  --wfm-act-vacation: light-dark(#8a5a00, #c9922c);
 
-  --wfm-lvl1-bg: #eef2f7;
-  --wfm-lvl1-ink: #2d3a4b;
-  --wfm-lvl2-bg: #dbe7f6;
-  --wfm-lvl2-ink: #1b3d6b;
-  --wfm-lvl3-bg: #bfd6f2;
-  --wfm-lvl3-ink: #112d52;
-  --wfm-lvl4-bg: #1f5ea8;
-  --wfm-lvl4-ink: #ffffff;
-  --wfm-lvl5-bg: #14171a;
-  --wfm-lvl5-ink: #ffffff;
-}
-
-@media (prefers-color-scheme: dark) {
-  .wfm {
-    --wfm-under-bg: #361914;
-    --wfm-under-ink: #ffb3a3;
-    --wfm-under-border: #ff5a38;
-    --wfm-opt-bg: #132c19;
-    --wfm-opt-ink: #8ce899;
-    --wfm-opt-border: #45c558;
-    --wfm-over-bg: #22262b;
-    --wfm-over-ink: #c6ccd4;
-    --wfm-over-border: #6b727b;
-    --wfm-warn-bg: #2f230e;
-    --wfm-warn-ink: #f7c76e;
-    --wfm-info-bg: #15253a;
-    --wfm-info-ink: #9bc4f5;
-
-    --wfm-act-on_queue: #4a90e0;
-    --wfm-act-break: #e5a024;
-    --wfm-act-lunch: #8b949e;
-    --wfm-act-written: #9b7aea;
-    --wfm-act-training: #2bb3a9;
-    --wfm-act-meeting: #6b8dd6;
-    --wfm-act-sick: #ff5a38;
-    --wfm-act-vacation: #c9922c;
-
-    --wfm-lvl1-bg: #1d232b;
-    --wfm-lvl1-ink: #c2ccd8;
-    --wfm-lvl2-bg: #1c2d42;
-    --wfm-lvl2-ink: #b4d2f7;
-    --wfm-lvl3-bg: #1c3c63;
-    --wfm-lvl3-ink: #d3e6fc;
-    --wfm-lvl4-bg: #1f5ea8;
-    --wfm-lvl4-ink: #ffffff;
-    --wfm-lvl5-bg: #eceef0;
-    --wfm-lvl5-ink: #101214;
-  }
+  --wfm-lvl1-bg: light-dark(#eef2f7, #1d232b);
+  --wfm-lvl1-ink: light-dark(#2d3a4b, #c2ccd8);
+  --wfm-lvl2-bg: light-dark(#dbe7f6, #1c2d42);
+  --wfm-lvl2-ink: light-dark(#1b3d6b, #b4d2f7);
+  --wfm-lvl3-bg: light-dark(#bfd6f2, #1c3c63);
+  --wfm-lvl3-ink: light-dark(#112d52, #d3e6fc);
+  --wfm-lvl4-bg: light-dark(#1f5ea8, #1f5ea8);
+  --wfm-lvl4-ink: light-dark(#ffffff, #ffffff);
+  --wfm-lvl5-bg: light-dark(#14171a, #eceef0);
+  --wfm-lvl5-ink: light-dark(#ffffff, #101214);
 }
 
 /* Command bar & status strip */

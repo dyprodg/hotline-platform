@@ -1,41 +1,10 @@
-/* White and grey, one red accent, system fonts, hairlines instead of boxes. */
+/* Base elements on the tokens of tokens.css. The frame (rail, topbar,
+   canvas) lives in shell/shell.css. */
 :root {
-  color-scheme: light dark;
-  --page: #f4f5f6;
-  --surface: #ffffff;
-  --ink: #14171a;
-  --ink-2: #565d66;
-  --line: #dcdfe3;
-  --line-strong: #9aa1aa;
-  --accent: #ff3b14;
-  --accent-ink: #b52504;
-  --good: #08801a;
-  --caution: #b36b00;
-  --answered: #2a6fc4;
-  --abandoned: #e8380f;
-  --hover: rgb(20 23 26 / 6%);
-  --gap: clamp(1.5rem, 4vw, 3.5rem);
-  font-family: system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --gap: clamp(1.25rem, 2.5vw, 2.5rem);
+  font-family: var(--font-ui);
   font-size: 100%;
   line-height: 1.5;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page: #101214;
-    --surface: #17191c;
-    --ink: #eceef0;
-    --ink-2: #a3aab3;
-    --line: #2d3136;
-    --line-strong: #6b727b;
-    --accent: #ff5a38;
-    --accent-ink: #ff8a70;
-    --good: #45c558;
-    --caution: #f0a830;
-    --answered: #4a90e0;
-    --abandoned: #f0532d;
-    --hover: rgb(255 255 255 / 8%);
-  }
 }
 
 *,
@@ -61,26 +30,13 @@ body {
   color: var(--ink);
 }
 
-#app {
-  max-width: 84rem;
-  min-height: 100vh;
-  margin: 0 auto;
-  padding: 0 clamp(1rem, 4vw, 3rem);
-  display: flex;
-  flex-direction: column;
-}
-
-main {
-  flex: 1;
-}
-
 main:focus,
 h1:focus {
   outline: none;
 }
 
 :focus-visible {
-  outline: 2px solid var(--answered);
+  outline: 2px solid var(--edge-focus);
   outline-offset: 2px;
 }
 
@@ -112,92 +68,21 @@ a {
   top: 0.5rem;
 }
 
-/* Frame */
-.site-head,
-.site-foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.25rem 2rem;
-}
-
-.site-head {
-  border-bottom: 1px solid var(--line);
-}
-
-.brand {
-  font-weight: 600;
-}
-
-.brand::before {
-  content: "";
-  display: inline-block;
-  width: 0.625rem;
-  height: 0.625rem;
-  margin-right: 0.625rem;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
-nav {
-  display: flex;
-  gap: 1.5rem;
-}
-
-nav a {
-  padding: 1rem 0 calc(1rem - 2px);
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  color: var(--ink-2);
-  text-decoration: none;
-}
-
-nav a:hover {
-  color: var(--ink);
-}
-
-nav .sign-out {
-  font: inherit;
-  padding: 1rem 0 calc(1rem - 2px);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--ink-2);
-  cursor: pointer;
-}
-
-nav .sign-out:hover {
-  color: var(--ink);
-}
-
-nav a[aria-current] {
-  color: var(--ink);
-  border-bottom-color: var(--accent);
-}
-
-.site-foot {
-  margin-top: 4rem;
-  padding: 1.25rem 0;
-  border-top: 1px solid var(--line);
-  color: var(--ink-2);
-  font-size: 0.875rem;
-}
-
+/* A compact page head: the topbar names the page, the canvas holds data. */
 .page-head {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
   gap: 0.25rem 2rem;
-  padding: clamp(1.75rem, 5vw, 3.5rem) 0 1.75rem;
+  padding: 0.5rem 0 1.25rem;
 }
 
 h1 {
-  font-size: clamp(2.25rem, 6vw, 3.75rem);
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  line-height: 1.05;
+  font-size: clamp(1.5rem, 1.1rem + 1vw, 2.125rem);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
 }
 
 /* On a phone it gets its own line whatever its length. */
@@ -225,6 +110,7 @@ h1 {
 
 .badge {
   display: inline-flex;
+  font-variant-numeric: tabular-nums;
   align-items: center;
   gap: 0.5rem;
   color: var(--ink);
@@ -285,6 +171,11 @@ h2 {
 
 dt {
   color: var(--ink-2);
+}
+
+.hero-value,
+.stat-value {
+  font-variant-numeric: tabular-nums;
 }
 
 .hero-value {
@@ -441,7 +332,7 @@ tbody th {
   min-height: 2.75rem;
   padding: 0.5rem 0.875rem;
   border: 1px solid var(--line-strong);
-  border-radius: 0;
+  border-radius: var(--r-1);
   background: var(--surface);
   color: var(--ink);
   font: inherit;
@@ -477,7 +368,7 @@ tbody th {
 }
 
 .file input:focus-visible + span {
-  outline: 2px solid var(--answered);
+  outline: 2px solid var(--edge-focus);
   outline-offset: 2px;
 }
 
@@ -495,33 +386,8 @@ tbody th {
   color: var(--accent-ink);
 }
 
-/* Charts */
-.charts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
-  column-gap: var(--gap);
-}
-
-.chart {
-  min-width: 0;
-  padding: 1rem 0 2.5rem;
-  border-top: 1px solid var(--ink);
-}
-
-.chart figcaption {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 1.5rem;
-  margin-bottom: 0.75rem;
-}
-
-.chart-title {
-  font-size: 1.125rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
+/* Legends, also used by the flow and WFM pages; the charts themselves
+   are styled in report/report.css. */
 .legend {
   display: flex;
   gap: 1rem;
@@ -543,80 +409,6 @@ tbody th {
 
 .key-abandoned {
   background: var(--abandoned);
-}
-
-.plot {
-  position: relative;
-  min-height: 220px;
-}
-
-.plot svg {
-  display: block;
-  max-width: 100%;
-  touch-action: pan-y;
-}
-
-.grid {
-  stroke: var(--line);
-}
-
-.baseline,
-.crosshair {
-  stroke: var(--line-strong);
-}
-
-.tick {
-  fill: var(--ink-2);
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.hover {
-  fill: var(--hover);
-}
-
-.mark-answered {
-  fill: var(--answered);
-}
-
-.mark-abandoned {
-  fill: var(--abandoned);
-}
-
-.line {
-  fill: none;
-  stroke: var(--answered);
-  stroke-width: 2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-
-.dot {
-  fill: var(--answered);
-  stroke: var(--page);
-  stroke-width: 2;
-}
-
-.tooltip {
-  position: absolute;
-  top: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  color: var(--ink-2);
-  font-size: 0.875rem;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-  white-space: nowrap;
-}
-
-.tooltip strong {
-  color: var(--ink);
-}
-
-.tooltip .key {
-  height: 2px;
-  vertical-align: middle;
 }
 
 details {

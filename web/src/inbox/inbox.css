@@ -2,19 +2,10 @@
    Imported ONLY in web/src/inbox/index.tsx so Vite splits it out of the shell. */
 
 :root {
-  --inbox-note-bg: #fef9e7;
-  --inbox-note-border: #b36b00;
-  --inbox-agent-bg: #f1f5fa;
-  --inbox-vip-bg: #fff2ef;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --inbox-note-bg: #292313;
-    --inbox-note-border: #f0a830;
-    --inbox-agent-bg: #161e29;
-    --inbox-vip-bg: #2b1613;
-  }
+  --inbox-note-bg: light-dark(#fef9e7, #292313);
+  --inbox-note-border: light-dark(#b36b00, #f0a830);
+  --inbox-agent-bg: light-dark(#f1f5fa, #161e29);
+  --inbox-vip-bg: light-dark(#fff2ef, #2b1613);
 }
 
 /* Top header & KPI bar */

@@ -9,6 +9,7 @@ import { formatCount, formatMoment } from "../format.ts";
 import { intervalTotals, type Snapshot } from "../wallboard/snapshot.ts";
 import { connect } from "../wallboard/stream.ts";
 import { FlowEngine } from "./engine.ts";
+import "./flow.css";
 import {
   ambientSpawns,
   countsOf,
@@ -16,7 +17,6 @@ import {
   deriveStep,
   describeStep,
   type FlowEventRow,
-  HEIGHT,
   NODES,
   type NodeID,
   pushRow,
@@ -24,7 +24,6 @@ import {
   STAGE_NOTES,
   stageCounts,
   summarize,
-  WIDTH,
 } from "./model.ts";
 
 const SUMMARY_EVERY_MS = 60_000;
@@ -95,9 +94,13 @@ export function Page() {
       e.draw();
     };
     scheme.addEventListener("change", recolour);
+    // A theme picked in the topbar (<html data-theme>) recolours as well.
+    const theme = new MutationObserver(recolour);
+    theme.observe(document.documentElement, { attributeFilter: ["data-theme"] });
     return () => {
       e.stop();
       observer.disconnect();
+      theme.disconnect();
       scheme.removeEventListener("change", recolour);
     };
   }, []);
@@ -273,7 +276,7 @@ export function Page() {
             </button>
           )}
         </div>
-        <div class="flow-stage" style={{ aspectRatio: `${WIDTH} / ${HEIGHT}` }}>
+        <div class="flow-stage">
           <canvas ref={canvas} role="img" aria-label={summary} data-testid="flow-canvas" onClick={pick} />
         </div>
         <div class="flow-inspect">
