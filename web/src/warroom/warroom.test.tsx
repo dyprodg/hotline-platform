@@ -2,8 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { chf, type ChaosState, type WarRoomSnapshot } from "../api/flex.ts";
-import { Page, slTone } from "./index.tsx";
-import { arcPath, weight } from "./map.tsx";
+import { delta, Page, slTone } from "./index.tsx";
+import { arcPath, layoutFlows, obstacles, overlaps, weight } from "./map.tsx";
 
 const STEPS = [
   "Fiber cut in Zürich-Altstetten",
@@ -36,7 +36,7 @@ function snapshot(step: number): WarRoomSnapshot {
     sl_pct: 64.2,
     sl_target_pct: 80,
     abandon_pct: 11.5,
-    waiting: 14,
+    waiting: 14 + 3 * step,
     mood: -0.4,
     penalty_risk_chf: 4380,
     penalty_risk_text: "CHF 4'380",
@@ -184,6 +184,11 @@ describe("/warroom", () => {
     expect(within(director).getByText(/Glasfaserschnitt Zürich-Altstetten/)).toBeTruthy();
     fireEvent.click(within(director).getByRole("button", { name: "Trigger" }));
     await waitFor(() => expect(screen.getByTestId("wr-narrate").textContent).toBe("narrate 1"));
+    // Unmistakable feedback: the step, the waiting delta once measured, a way to /monitor.
+    const fb = screen.getByTestId("wr-feedback");
+    expect(fb.textContent).toContain("Step 1/7 activated: Fiber cut in Zürich-Altstetten");
+    await waitFor(() => expect(screen.getByTestId("wr-delta").textContent).toBe("+3"));
+    expect(within(fb).getByRole("link", { name: /monitor/ }).getAttribute("href")).toBe("/monitor");
     for (let n = 2; n <= 7; n++) {
       fireEvent.click(within(screen.getByTestId("wr-chaos")).getByRole("button", { name: "Next step" }));
       await waitFor(() => expect(screen.getByTestId("wr-narrate").textContent).toBe(`narrate ${n}`));
@@ -195,8 +200,49 @@ describe("/warroom", () => {
     expect(document.querySelector(".wr-arc-failover")).not.toBeNull();
     expect(posts[0]).toEqual({ action: "trigger", scenario: "fiber_cut_zh" });
 
+    // Every step adds three waiting contacts in the fixture; the line measures each one.
+    await waitFor(() => expect(screen.getByTestId("wr-delta").textContent).toBe("+3"));
+    expect(screen.getByTestId("wr-feedback").textContent).toContain("Step 7/7");
+
     fireEvent.click(within(screen.getByTestId("wr-chaos")).getByRole("button", { name: "Reset" }));
     await waitFor(() => expect(screen.queryByTestId("wr-narrate")).toBeNull());
+    expect(screen.getByTestId("wr-feedback").textContent).toContain("Scenario reset");
+  });
+
+  it("says which world it shows and links both", async () => {
+    render(<Page />);
+    await screen.findByTestId("wr-ticker");
+    const bridge = within(screen.getByTestId("wr-bridge"));
+    expect(bridge.getByText("ACD live world")).toBeTruthy();
+    expect(bridge.getByRole("link", { name: /monitor/ }).getAttribute("href")).toBe("/monitor");
+    expect(bridge.getByRole("link", { name: /wallboard/ }).getAttribute("href")).toBe("/");
+    expect(delta(3)).toBe("+3");
+    expect(delta(-2)).toBe("-2");
+  });
+
+  it("keeps every arc label clear of sites, site names and each other", () => {
+    // The crowded case from the screenshot: two arcs on ZH→BE plus RM→DE, Zürich still up.
+    for (const s of [0, 5]) {
+      const sites = snapshot(s).sites;
+      const flows = [
+        { from: "ZH", to: "BE", lang: "en", kind: "site" as const, label: "EN ZH→BE", count: 33, active: 9 },
+        { from: "ZH", to: "BE", lang: "en", kind: "failover" as const, label: "EN ZH→BE", count: 5, active: 2 },
+        { from: "RM", to: "ZH", lang: "rm", kind: "language" as const, label: "RM→DE", count: 4, active: 1 },
+        { from: "GE", to: "BE", lang: "fr", kind: "site" as const, label: "FR GE→BE", count: 2, active: 1 },
+        { from: "TI", to: "ZH", lang: "it", kind: "site" as const, label: "IT TI→ZH", count: 12, active: 3 },
+      ];
+      const placed = layoutFlows(sites, flows);
+      expect(placed).toHaveLength(5);
+      const fixed = obstacles(sites);
+      placed.forEach((p, i) => {
+        expect(p.box.x).toBeGreaterThanOrEqual(0);
+        expect(p.box.x + p.box.w).toBeLessThanOrEqual(1000);
+        for (const o of fixed) expect(overlaps(p.box, o)).toBe(false);
+        for (const q of placed.slice(i + 1)) expect(overlaps(p.box, q.box)).toBe(false);
+      });
+      // Arcs on the same route fan out instead of drawing on top of each other.
+      expect(placed[0]?.bow).not.toBe(placed[1]?.bow);
+    }
   });
 
   it("has no style attribute anywhere", async () => {

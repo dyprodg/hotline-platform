@@ -213,6 +213,17 @@ describe("WallboardView", () => {
     expect(table.getByRole("row", { name: /Sales/ }).textContent).toContain("–");
   });
 
+  it("points to the war room in a quiet shift, and only then", () => {
+    render(<WallboardView state={live} />);
+    expect(screen.queryByTestId("quiet-hint")).toBeNull();
+    cleanup();
+    const quiet = parseSnapshot(snapshotJson());
+    quiet.agents = { ...quiet.agents, loggedIn: 0 };
+    render(<WallboardView state={{ ...live, snapshot: quiet }} />);
+    expect(text("quiet-hint")).toContain("Quiet shift window");
+    expect(screen.getByRole("link", { name: "War Room" }).getAttribute("href")).toBe("/warroom");
+  });
+
   it("shows dashes before the first figures", () => {
     render(<WallboardView state={initialState} />);
     expect(text("connection")).toBe("Connecting");

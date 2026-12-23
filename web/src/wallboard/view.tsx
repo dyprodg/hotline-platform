@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useReducer } from "preact/hooks";
 
 import { type Figure, formatCount, formatDuration, formatMoment, formatName, formatPercent, formatScore } from "../format.ts";
+import { follow } from "../nav.ts";
 import { Section, Stat, TableBox } from "../ui.tsx";
 import { Deflection } from "./deflection.tsx";
 import { TARGET_LEVEL, TARGET_SECONDS } from "./erlang.ts";
@@ -313,6 +314,14 @@ function Agents({ agents }: { agents: Snapshot["agents"] | undefined }) {
           </div>
         ))}
       </dl>
+      {agents?.loggedIn === 0 && (
+        <p class="empty" data-testid="quiet-hint">
+          Quiet shift window — trigger live traffic in the{" "}
+          <a href="/warroom" onClick={(e) => follow(e, "/warroom")}>
+            War Room
+          </a>
+        </p>
+      )}
     </Section>
   );
 }
