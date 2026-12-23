@@ -1,0 +1,210 @@
+/* /routing — imported only by web/src/routing/index.tsx (own chunk). */
+
+.rt-shell {
+  display: grid;
+  gap: 1rem;
+}
+
+.rt-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8125rem;
+}
+
+.rt-small {
+  font-size: 0.8125rem;
+}
+
+.rt-emergency {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--accent);
+  background: var(--surface);
+  color: var(--accent-ink);
+}
+
+.rt-bar,
+.rt-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 0.75rem;
+}
+
+.rt-field {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.rt-inline {
+  display: inline-flex;
+  align-items: center;
+}
+
+.rt-errors {
+  margin: 0;
+  padding-left: 1.25rem;
+  color: var(--accent-ink);
+}
+
+.rt-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.rt-tab {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.rt-tab-on {
+  border-color: var(--line);
+  background: var(--surface);
+  font-weight: 700;
+}
+
+.rt-panel {
+  display: grid;
+  gap: 1rem;
+}
+
+.rt-split {
+  display: grid;
+  grid-template-columns: minmax(14rem, 18rem) 1fr;
+  gap: 1rem;
+}
+
+@media (max-width: 52rem) {
+  .rt-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rt-list {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rt-item {
+  display: grid;
+  width: 100%;
+  gap: 0.1rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rt-item:hover {
+  background: var(--hover);
+}
+
+.rt-item-on {
+  border-color: var(--ink);
+  box-shadow: inset 3px 0 0 var(--ink);
+}
+
+.rt-editor {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.rt-editor h3 {
+  margin-top: 0;
+}
+
+.rt-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+
+.rt-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.rt-table caption {
+  text-align: left;
+  padding-bottom: 0.25rem;
+}
+
+.rt-table th,
+.rt-table td {
+  text-align: left;
+  padding: 0.3rem 0.45rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.rt-table input[type="number"] {
+  width: 5rem;
+}
+
+.rt-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rt-card {
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.rt-card h3 {
+  margin: 0 0 0.3rem;
+  font-size: 0.9375rem;
+}
+
+.rt-card p {
+  margin: 0.2rem 0;
+}
+
+.rt-card-alert {
+  border-color: var(--accent);
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+.rt-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 700;
+}
+
+.rt-versions {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding-left: 1.25rem;
+  font-size: 0.875rem;
+}
+
+.rt-versions button {
+  margin-left: 0.5rem;
+}

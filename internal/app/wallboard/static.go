@@ -29,6 +29,8 @@ const webCSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker
 var pages = []string{
 	"/", "/wallboard", "/flow", "/crm", "/catalog", "/queues", "/agents", "/call-lab",
 	"/report", "/wfm", "/inbox", "/portal", "/workspace", "/voice", "/finops", "/admin/users",
+	// v4 control room
+	"/monitor", "/routing", "/flows", "/integrations", "/adherence",
 }
 
 // encodings are the precompressed variants the web build writes next to a

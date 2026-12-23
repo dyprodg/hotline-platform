@@ -1,0 +1,247 @@
+package routingcfg
+
+import (
+	"time"
+
+	"github.com/dyprodg/hotline-platform/internal/ops/api"
+)
+
+// HelvetiaTelSeed returns the realistic default HelvetiaTel routing configuration:
+//   - 14 skills
+//   - 4 languages (de, fr, it, en)
+//   - 6 wrap-up codes
+//   - 8 virtual queues (including VQ_FIBER_TECH_DE, VQ_MOBILE_BILL_DE, VQ_WRITTEN_DE)
+//   - 4 schedule groups (ZH/BE/BS/GE/TI Swiss cantonal calendars)
+//   - default capacity matrix (voice=1, chat=3, email=5)
+//   - 2 emergency groups (global outage + fiber regional outage)
+func HelvetiaTelSeed() Config {
+	monFri := func(start, end string) []BusinessHoursWindow {
+		return []BusinessHoursWindow{
+			{Weekday: time.Monday, Start: start, End: end},
+			{Weekday: time.Tuesday, Start: start, End: end},
+			{Weekday: time.Wednesday, Start: start, End: end},
+			{Weekday: time.Thursday, Start: start, End: end},
+			{Weekday: time.Friday, Start: start, End: end},
+		}
+	}
+
+	return Config{
+		Skills: []Skill{
+			{ID: "fiber", Name: "Fiber Diagnostics", Category: "technical"},
+			{ID: "mobile", Name: "Mobile & 5G", Category: "technical"},
+			{ID: "tv", Name: "TV & Streaming", Category: "technical"},
+			{ID: "billing", Name: "Billing & Invoices", Category: "commercial"},
+			{ID: "retention", Name: "Retention & Loyalty", Category: "commercial"},
+			{ID: "business", Name: "Business Accounts", Category: "segment"},
+			{ID: "written", Name: "Written Support", Category: "channel"},
+			{ID: "onboarding", Name: "New Customer Onboarding", Category: "commercial"},
+			{ID: "roaming", Name: "International Roaming", Category: "technical"},
+			{ID: "porting", Name: "Number Porting", Category: "operations"},
+			{ID: "de", Name: "German", Category: "language"},
+			{ID: "fr", Name: "French", Category: "language"},
+			{ID: "it", Name: "Italian", Category: "language"},
+			{ID: "en", Name: "English", Category: "language"},
+		},
+		Languages: []Language{
+			{Code: "de", Name: "Deutsch"},
+			{Code: "fr", Name: "Français"},
+			{Code: "it", Name: "Italiano"},
+			{Code: "en", Name: "English"},
+		},
+		WrapUpCodes: []WrapUpCode{
+			{ID: "WU_RESOLVED", Name: "First-Contact Resolved", Category: "outcome"},
+			{ID: "WU_TICKET_CREATED", Name: "Escalated to Field/L2", Category: "outcome"},
+			{ID: "WU_BILLING_CREDIT", Name: "Billing Credit Issued", Category: "billing", Billable: true},
+			{ID: "WU_CALLBACK_REQ", Name: "Callback Requested", Category: "followup"},
+			{ID: "WU_OUTAGE_LINKED", Name: "Linked to Major Outage", Category: "incident"},
+			{ID: "WU_DROPPED", Name: "Line Dropped / No Response", Category: "other"},
+		},
+		ScheduleGroups: []ScheduleGroup{
+			{
+				ID:             "sg_ch_de_main",
+				Name:           "German-Speaking Core (ZH/BE/BS)",
+				Timezone:       "Europe/Zurich",
+				Cantons:        []string{"ZH", "BE", "BS"},
+				BusinessHours:  append(monFri("08:00", "20:00"), BusinessHoursWindow{Weekday: time.Saturday, Start: "09:00", End: "17:00"}),
+				EmergencyGroup: "eg_fiber_outage",
+			},
+			{
+				ID:            "sg_ch_fr_main",
+				Name:          "Romandie Desk (GE)",
+				Timezone:      "Europe/Zurich",
+				Cantons:       []string{"GE"},
+				BusinessHours: monFri("08:00", "18:30"),
+			},
+			{
+				ID:            "sg_ch_it_main",
+				Name:          "Ticino Desk (TI)",
+				Timezone:      "Europe/Zurich",
+				Cantons:       []string{"TI"},
+				BusinessHours: monFri("08:30", "18:00"),
+			},
+			{
+				ID:       "sg_business_24x7",
+				Name:     "Business SLA 24x7",
+				Timezone: "Europe/Zurich",
+				Cantons:  []string{"CH"},
+				BusinessHours: []BusinessHoursWindow{
+					{Weekday: time.Sunday, Start: "00:00", End: "24:00"},
+					{Weekday: time.Monday, Start: "00:00", End: "24:00"},
+					{Weekday: time.Tuesday, Start: "00:00", End: "24:00"},
+					{Weekday: time.Wednesday, Start: "00:00", End: "24:00"},
+					{Weekday: time.Thursday, Start: "00:00", End: "24:00"},
+					{Weekday: time.Friday, Start: "00:00", End: "24:00"},
+					{Weekday: time.Saturday, Start: "00:00", End: "24:00"},
+				},
+			},
+		},
+		EmergencyGroups: []EmergencyGroup{
+			{
+				ID:          "eg_global_outage",
+				Name:        "Global Contact Center Override",
+				Scope:       "global",
+				Active:      false,
+				BannerLabel: "Global outage override active — all queues redirected to emergency greeting.",
+			},
+			{
+				ID:          "eg_fiber_outage",
+				Name:        "Fiber Regional Outage",
+				Scope:       "queue",
+				QueueIDs:    []string{"VQ_FIBER_TECH_DE", "VQ_FIBER_TECH_FR"},
+				Active:      false,
+				BannerLabel: "Regional fiber disruption — emergency IVR message active.",
+			},
+		},
+		Capacity: DefaultCapacityMatrix(),
+		Queues: []VirtualQueue{
+			{
+				ID:             "VQ_FIBER_TECH_DE",
+				Name:           "Fiber Technical Support (DE)",
+				Channel:        api.ChannelVoice,
+				Method:         api.MethodRingRouting,
+				SLTargetPct:    80,
+				SLTargetSec:    20,
+				ACWSec:         45,
+				Aging:          PriorityAging{EverySec: 60, Step: 1, Max: 5},
+				RequiredSkills: []string{"fiber", "de"},
+				Languages:      []string{"de"},
+				WrapUpCodes:    []string{"WU_RESOLVED", "WU_TICKET_CREATED", "WU_OUTAGE_LINKED", "WU_CALLBACK_REQ"},
+				Rings: []RingRule{
+					{Ring: 1, Label: "Ring 1 (Expert)", WaitThresholdSec: 0, MinProficiency: 4, RequiredSkills: []string{"fiber", "de"}},
+					{Ring: 2, Label: "Ring 2 (Standard)", WaitThresholdSec: 20, MinProficiency: 3, RequiredSkills: []string{"fiber", "de"}},
+					{Ring: 3, Label: "Ring 3 (Overflow)", WaitThresholdSec: 45, MinProficiency: 1, RequiredSkills: []string{"de"}, RelaxSkills: []string{"fiber"}},
+				},
+				ScheduleGroup:  "sg_ch_de_main",
+				EmergencyGroup: "eg_fiber_outage",
+				OverflowVQ:     "VQ_WRITTEN_DE",
+			},
+			{
+				ID:             "VQ_MOBILE_BILL_DE",
+				Name:           "Mobile Billing (DE)",
+				Channel:        api.ChannelVoice,
+				Method:         api.MethodBestAvailable,
+				SLTargetPct:    85,
+				SLTargetSec:    30,
+				ACWSec:         30,
+				Aging:          PriorityAging{EverySec: 90, Step: 1, Max: 4},
+				RequiredSkills: []string{"billing", "de"},
+				Languages:      []string{"de"},
+				WrapUpCodes:    []string{"WU_RESOLVED", "WU_BILLING_CREDIT", "WU_DROPPED"},
+				ScheduleGroup:  "sg_ch_de_main",
+				OverflowVQ:     "VQ_WRITTEN_DE",
+			},
+			{
+				ID:             "VQ_WRITTEN_DE",
+				Name:           "Written & Email Support (DE)",
+				Channel:        api.ChannelMail,
+				Method:         api.MethodAllSkillsMatching,
+				SLTargetPct:    90,
+				SLTargetSec:    3600,
+				ACWSec:         60,
+				Aging:          PriorityAging{EverySec: 600, Step: 1, Max: 10},
+				RequiredSkills: []string{"written", "de"},
+				Languages:      []string{"de"},
+				WrapUpCodes:    []string{"WU_RESOLVED", "WU_TICKET_CREATED", "WU_BILLING_CREDIT"},
+				ScheduleGroup:  "sg_ch_de_main",
+			},
+			{
+				ID:             "VQ_FIBER_TECH_FR",
+				Name:           "Fiber Technical Support (FR)",
+				Channel:        api.ChannelVoice,
+				Method:         api.MethodRingRouting,
+				SLTargetPct:    80,
+				SLTargetSec:    20,
+				ACWSec:         45,
+				Aging:          PriorityAging{EverySec: 60, Step: 1, Max: 5},
+				RequiredSkills: []string{"fiber", "fr"},
+				Languages:      []string{"fr"},
+				WrapUpCodes:    []string{"WU_RESOLVED", "WU_TICKET_CREATED", "WU_OUTAGE_LINKED"},
+				Rings: []RingRule{
+					{Ring: 1, Label: "Ring 1 (Expert)", WaitThresholdSec: 0, MinProficiency: 4, RequiredSkills: []string{"fiber", "fr"}},
+					{Ring: 2, Label: "Ring 2 (Standard)", WaitThresholdSec: 25, MinProficiency: 2, RequiredSkills: []string{"fr"}},
+				},
+				ScheduleGroup:  "sg_ch_fr_main",
+				EmergencyGroup: "eg_fiber_outage",
+				OverflowVQ:     "VQ_FIBER_TECH_DE",
+			},
+			{
+				ID:             "VQ_MOBILE_TECH_IT",
+				Name:           "Mobile & Roaming Support (IT)",
+				Channel:        api.ChannelVoice,
+				Method:         api.MethodBestAvailable,
+				SLTargetPct:    80,
+				SLTargetSec:    30,
+				ACWSec:         30,
+				Aging:          PriorityAging{EverySec: 60, Step: 1, Max: 4},
+				RequiredSkills: []string{"mobile", "roaming", "it"},
+				Languages:      []string{"it"},
+				WrapUpCodes:    []string{"WU_RESOLVED", "WU_TICKET_CREATED", "WU_CALLBACK_REQ"},
+				ScheduleGroup:  "sg_ch_it_main",
+				OverflowVQ:     "VQ_FIBER_TECH_DE",
+			},
+			{
+				ID:             "VQ_BUSINESS_VIP",
+				Name:           "Business SLA Priority",
+				Channel:        api.ChannelVoice,
+				Method:         api.MethodPreferredAgent,
+				SLTargetPct:    95,
+				SLTargetSec:    15,
+				ACWSec:         60,
+				Aging:          PriorityAging{EverySec: 30, Step: 2, Max: 10},
+				RequiredSkills: []string{"business"},
+				Languages:      []string{"de", "fr", "it", "en"},
+				WrapUpCodes:    []string{"WU_RESOLVED", "WU_TICKET_CREATED", "WU_OUTAGE_LINKED"},
+				ScheduleGroup:  "sg_business_24x7",
+			},
+			{
+				ID:             "VQ_RETENTION_DE",
+				Name:           "Retention & Loyalty (DE)",
+				Channel:        api.ChannelVoice,
+				Method:         api.MethodPredictive,
+				SLTargetPct:    85,
+				SLTargetSec:    25,
+				ACWSec:         45,
+				Aging:          PriorityAging{EverySec: 45, Step: 1, Max: 5},
+				RequiredSkills: []string{"retention", "de"},
+				Languages:      []string{"de"},
+				WrapUpCodes:    []string{"WU_RESOLVED", "WU_BILLING_CREDIT", "WU_CALLBACK_REQ"},
+				ScheduleGroup:  "sg_ch_de_main",
+			},
+			{
+				ID:             "VQ_CHAT_GENERAL",
+				Name:           "General Chat Triage",
+				Channel:        api.ChannelChat,
+				Method:         api.MethodAllSkillsMatching,
+				SLTargetPct:    85,
+				SLTargetSec:    45,
+				ACWSec:         20,
+				Aging:          PriorityAging{EverySec: 60, Step: 1, Max: 3},
+				RequiredSkills: []string{"onboarding"},
+				Languages:      []string{"de", "fr", "it", "en"},
+				WrapUpCodes:    []string{"WU_RESOLVED", "WU_TICKET_CREATED", "WU_DROPPED"},
+				ScheduleGroup:  "sg_ch_de_main",
+				OverflowVQ:     "VQ_WRITTEN_DE",
+			},
+		},
+	}
+}

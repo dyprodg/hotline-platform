@@ -75,7 +75,7 @@ test("signs in, returns to the page asked for, and signs out", async ({ page, co
   const [cookie] = await context.cookies();
   expect(cookie).toMatchObject({ name: "hotline_session", httpOnly: true, sameSite: "Lax", path: "/" });
 
-  await page.getByRole("link", { name: "Live" }).click();
+  await page.getByRole("link", { name: "Live", exact: true }).click();
   await expect(page.getByTestId("offered")).toHaveText(/\d/);
   await expect(page.getByTestId("connection")).toHaveText("Live");
   expect(await axe(page)).toEqual([]);
