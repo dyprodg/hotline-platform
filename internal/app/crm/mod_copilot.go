@@ -408,7 +408,7 @@ var copilotScripts = map[string]map[string]string{
 		"it": "Capisco il suo disappunto. Per la sua fedeltà le accredito CHF 15 e valutiamo insieme un abbonamento più adatto."},
 	"outage_eta": {
 		"de": "Es gibt eine bekannte Störung in Ihrer Region. Die Techniker sind vor Ort; ich eröffne ein Ticket und informiere Sie per SMS.",
-		"fr": "Une panne est connue dans votre région. Les techniciens sont sur place; j'ouvre un ticket et vous informe par SMS.",
+		"fr": "Une panne est connue dans votre région. Nos équipes sont sur place; j'ouvre un ticket et vous informe par SMS.",
 		"it": "C'è un guasto noto nella sua zona. I tecnici sono sul posto; apro un ticket e la informo via SMS."},
 	"billing_credit": {
 		"de": "Ich schaue die Position auf Ihrer Rechnung mit Ihnen an und erfasse eine Gutschrift zur Prüfung.",
