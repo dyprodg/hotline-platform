@@ -3,11 +3,11 @@ image:
   # Written by scripts/bump-digests.sh in the release workflow. Every service
   # the chart deploys must be listed; CI fails if one is not pinned.
   digest:
-    simulator: sha256:106e439d3618c078ade0afca70d5033b675449568b5c743276b48fc4e176fd10
-    event-gateway: sha256:5459a703f1d4db6fa0555b9f68eb51093ce5b9ca0df1a01301f3ce1e347c40d7
-    kpi-service: sha256:be696897d59bd91ca3a81d9ab450f03920a32a8727f9276b114ebe7e16fde491
-    wallboard-api: sha256:70741d0d8be89b4a4e33297ae03b99bde9fd6e55c1a4714b9cbde225e9c8f79e
-    crm-service: sha256:a2ce9b9d7d3e11963b69b05862ebdbd7cb9b036c4c6e5aedef868210594d76d5
+    simulator: sha256:1e3385583d2fcdbeea50f7783f8c3f381cc51f5c21e8181955177f0bf88ed394
+    event-gateway: sha256:a8d4667e0a8c133c17e1d7f805bbadfa1a3e987d0bba36c27d73373a557d22c9
+    kpi-service: sha256:0303a2bd2680ff6148f3457a2648d2f3721b893fc1688130940c9d0ae4de5d4f
+    wallboard-api: sha256:753fbd3b172ade99adeeec6d952b9d787c4f9e6bb339500977eb19000ef3e649
+    crm-service: sha256:8e27178989cf73c40f9775485ef63f9b51f1d1f11e9251c9886507e06aad2fc5
 ingress:
   enabled: true
   className: traefik
