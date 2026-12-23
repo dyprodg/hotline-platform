@@ -183,10 +183,9 @@ func TestUnauthenticatedAccess(t *testing.T) {
 			t.Errorf("%s = %d to %q, want a redirect to the login", path, rec.Code, rec.Header().Get("Location"))
 		}
 	}
-	if rec := e.do(req{path: "/assets/app.js"}); rec.Code != http.StatusUnauthorized {
-		t.Errorf("asset = %d, want 401", rec.Code)
-	}
-	for _, path := range []string{"/login", "/login.css", "/favicon.svg", "/robots.txt"} {
+	// Built code is public since v5: the storefront (/helvetiatel) loads it
+	// without a staff session. It holds no data; every data API stays closed.
+	for _, path := range []string{"/login", "/login.css", "/favicon.svg", "/robots.txt", "/assets/app.js"} {
 		if rec := e.do(req{path: path}); rec.Code != http.StatusOK {
 			t.Errorf("%s = %d, want 200 without a session", path, rec.Code)
 		}

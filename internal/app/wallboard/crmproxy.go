@@ -119,7 +119,7 @@ func (s *Service) crmProxy() http.Handler {
 			jsonError(w, http.StatusBadRequest, "invalid path")
 			return
 		}
-		if rest := strings.TrimPrefix(r.URL.Path, crmPrefix); rest == crmInternal || strings.HasPrefix(rest, crmInternal+"/") {
+		if rest := strings.TrimPrefix(r.URL.Path, crmPrefix); staffBlocked(rest) {
 			jsonError(w, http.StatusNotFound, "not found")
 			return
 		}
@@ -130,6 +130,18 @@ func (s *Service) crmProxy() http.Handler {
 		r.Body = http.MaxBytesReader(w, r.Body, crmMaxBody)
 		proxy.ServeHTTP(w, r)
 	})
+}
+
+// staffBlocked lists crm-service's corners the staff proxy never reaches:
+// its own login checks, and the shop and customer routes, which have their
+// own proxy, limits and trust header (customer_auth.go).
+func staffBlocked(rest string) bool {
+	for _, p := range []string{crmInternal, "/shop", "/customer-portal"} {
+		if rest == p || strings.HasPrefix(rest, p+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // cleanCRMPath accepts only plain, canonical paths below the prefix: no

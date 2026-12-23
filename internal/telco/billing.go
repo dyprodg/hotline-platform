@@ -62,6 +62,10 @@ func includedVAT(totalRappen int64, bps int) int64 {
 	return (num + den/2) / den
 }
 
+// IncludedVAT is includedVAT for the storefront: catalog prices already
+// include VAT, so the share is taken out of a price, never put on top.
+func IncludedVAT(totalRappen int64, bps int) int64 { return includedVAT(totalRappen, bps) }
+
 // recalcInvoice derives the amount, the VAT and the subtotal from the
 // positions. VAT is computed per rate on the sum of its positions.
 func recalcInvoice(inv *api.Invoice) {

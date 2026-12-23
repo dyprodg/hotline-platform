@@ -62,6 +62,7 @@ func (s *Service) APIHandler() http.Handler {
 	s.routesInbox(mux)
 	s.routesArena(mux)
 	s.routesV4(mux)
+	s.routesStorefront(mux)
 	s.routesWarRoom(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, api.ErrNotFound, "no such route")
@@ -103,7 +104,7 @@ func (s *Service) guardWrites(next http.Handler) http.Handler {
 			writeError(w, http.StatusTooManyRequests, api.ErrRateLimited, "too many writes; try again in a second")
 			return
 		}
-		if !allowAnonymousPost(r.URL.Path) && r.URL.Path != "/v1/wfm/simulate-routing" && !s.cfg.PublicWrites && user(r) == anonymous {
+		if !allowAnonymousPost(r.URL.Path) && !publicPath(r.URL.Path) && r.URL.Path != "/v1/wfm/simulate-routing" && !s.cfg.PublicWrites && user(r) == anonymous {
 			writeError(w, http.StatusForbidden, api.ErrReadOnly, "sign in to change the shared demo data; Call Lab works without")
 			return
 		}
@@ -443,6 +444,7 @@ func (s *Service) reset(w http.ResponseWriter, r *http.Request) {
 	s.roleplay.Reset()
 	s.finops.Reset()
 	s.voice.reset()
+	s.shop.reset()
 	s.chaosReset()
 	s.log.Info("demo reset", "seq", en.Seq)
 	writeJSON(w, http.StatusOK, en)
