@@ -98,6 +98,7 @@ type Service struct {
 	finops    *omni.FinOpsStore
 	voice     *voiceSessionStore
 	v4        *v4
+	warroom   *warroomModule
 }
 
 // observer turns engine updates into metrics.
@@ -166,6 +167,7 @@ func New(cfg Config, log *slog.Logger, reg prometheus.Registerer, ready *platfor
 		roleplay:  omni.NewRoleplayStore(omniClock),
 		finops:    omni.NewFinOpsStore(omniClock),
 		voice:     newVoiceSessionStore(),
+		warroom:   newWarroomModule(),
 	}
 	if err := s.initV4(); err != nil {
 		return nil, err

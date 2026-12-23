@@ -1,0 +1,108 @@
+/* Agent copilot of /workspace — imported only by web/src/desk/copilot.tsx. */
+.cop {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--edge-1);
+  border-left: 3px solid var(--c-ai);
+  border-radius: var(--r-2);
+  background: var(--bg-3);
+}
+.cop h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.cop-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.cop-muted {
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+.cop-body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: start;
+}
+.cop-thermo {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-1);
+}
+.cop-thermo figcaption {
+  display: grid;
+  justify-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.cop-track {
+  fill: var(--bg-inset);
+  stroke: var(--edge-2);
+}
+.cop-fill {
+  transition:
+    y 300ms var(--ease-out),
+    height 300ms var(--ease-out);
+}
+.cop-negative {
+  fill: var(--c-breach);
+}
+.cop-neutral {
+  fill: var(--c-warn);
+}
+.cop-positive {
+  fill: var(--c-ok);
+}
+.cop-zero {
+  stroke: var(--ink-3);
+  stroke-width: 1;
+}
+.cop-nba {
+  display: grid;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.cop-kicker {
+  font-size: var(--fs-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--c-ai);
+  font-weight: 700;
+}
+.cop-why {
+  margin: 0;
+  padding-left: 1rem;
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+}
+.cop-script {
+  margin: 0;
+  padding: var(--sp-1) var(--sp-2);
+  border-left: 2px solid var(--c-ai);
+  font-size: var(--fs-sm);
+  font-style: italic;
+  color: var(--ink-1);
+}
+.cop-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.cop-pick {
+  text-align: left;
+}
+.cop-picked {
+  border-color: var(--c-ai);
+  background: color-mix(in oklch, var(--c-ai) 14%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cop-fill {
+    transition: none;
+  }
+}

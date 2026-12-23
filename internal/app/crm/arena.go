@@ -35,7 +35,7 @@ const (
 // perform pure read-only math, or are internal-only wallboard-api callbacks.
 func allowAnonymousPost(path string) bool {
 	switch path {
-	case "/v1/calllab/runs", "/v1/finops/estimate", "/v1/internal/voice/gate", "/v1/internal/voice/webhook":
+	case "/v1/calllab/runs", "/v1/finops/estimate", "/v1/copilot/suggest", "/v1/internal/voice/gate", "/v1/internal/voice/webhook":
 		return true
 	}
 	return false

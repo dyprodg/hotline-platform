@@ -55,6 +55,8 @@ export const ROUTES: readonly Route[] = [
   { path: "/routing", label: "Routing", title: "Routing hub", group: "auto", icon: "fork", crm: true, load: () => import("./routing/index.tsx") },
   { path: "/flows", label: "Flows", title: "Flow Studio", group: "auto", icon: "nodes", crm: true, load: () => import("./flows/index.tsx") },
   { path: "/integrations", label: "Integrations", title: "API docking (mock only)", group: "admin", icon: "plug", crm: true, load: () => import("./integrations/index.tsx") },
+  { path: "/warroom", label: "War Room", title: "War Room", group: "ops", icon: "radar", load: () => import("./warroom/index.tsx") },
+  { path: "/twin", label: "Twin", title: "Twin", group: "plan", icon: "twin", load: () => import("./twin/index.tsx") },
   { path: "/adherence", label: "Adherence", title: "Real-time adherence", group: "plan", icon: "target", crm: true, load: () => import("./adherence/index.tsx") },
   {
     path: "/admin/users",
