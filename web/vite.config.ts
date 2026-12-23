@@ -7,6 +7,7 @@ export default defineConfig({
     target: "es2022",
     assetsInlineLimit: 0,
     chunkSizeWarningLimit: 1000,
+    modulePreload: { polyfill: false },
     rollupOptions: {
       output: {
         // API clients shared by several pages are chunks of their own; the
