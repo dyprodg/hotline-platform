@@ -27,14 +27,59 @@ const clock = (iso: string) =>
     timeZone: "Europe/Zurich",
   });
 
-function ChaosDirector({ chaos, onChange }: { chaos: ChaosState; onChange: (c: ChaosState) => void }) {
+type ChaosAction = "trigger" | "step" | "reset";
+
+/** What the last chaos action did, and the queue it started from. */
+export interface Feedback {
+  action: ChaosAction;
+  step: number;
+  total: number;
+  title: string;
+  /** Contacts waiting in the snapshot the action was taken on. */
+  base: number;
+  /** True once a snapshot taken after the action has arrived. */
+  fresh: boolean;
+}
+
+/** Signed change: +3, -2, ±0. */
+export const delta = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `${n}` : "±0");
+
+function FeedbackLine({ fb, waiting }: { fb: Feedback; waiting: number }) {
+  const d = waiting - fb.base;
+  return (
+    <p class={fb.action === "reset" ? "wr-feedback wr-feedback-reset" : "wr-feedback"} role="status" data-testid="wr-feedback">
+      <strong>{fb.action === "reset" ? "Scenario reset" : `Step ${fb.step}/${fb.total} activated: ${fb.title}`}</strong>
+      <span>
+        Waiting {waiting}{" "}
+        <span class={d > 0 ? "wr-delta wr-delta-up" : "wr-delta"} data-testid="wr-delta">
+          {fb.fresh ? delta(d) : "measuring…"}
+        </span>
+      </span>
+      <a href="/monitor" onClick={(e) => follow(e, "/monitor")}>
+        Watch the queues in /monitor
+      </a>
+    </p>
+  );
+}
+
+function ChaosDirector({
+  chaos,
+  onChange,
+  feedback,
+  waiting,
+}: {
+  chaos: ChaosState;
+  onChange: (c: ChaosState, action: ChaosAction) => void;
+  feedback: Feedback | null;
+  waiting: number;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const run = async (action: "trigger" | "step" | "reset") => {
+  const run = async (action: ChaosAction) => {
     setBusy(true);
     setError(null);
     try {
-      onChange((await flexApi.chaos(action)).chaos);
+      onChange((await flexApi.chaos(action)).chaos, action);
     } catch (err) {
       setError(err);
     } finally {
@@ -63,6 +108,7 @@ function ChaosDirector({ chaos, onChange }: { chaos: ChaosState; onChange: (c: C
         </button>
       </div>
       <ErrorNote error={error} />
+      {feedback && <FeedbackLine fb={feedback} waiting={waiting} />}
       <ol class="wr-steps">
         {chaos.steps.map((s) => (
           <li
@@ -93,6 +139,7 @@ export function Page() {
   const [tick, setTick] = useState(0);
   const [kiosk, setKiosk] = useState(false);
   const [chaos, setChaos] = useState<ChaosState | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const snap = useLoad<WarRoomSnapshot>((signal) => flexApi.warroom({ signal }), [tick]);
   useEffect(() => {
     const id = setInterval(() => !document.hidden && setTick((n) => n + 1), POLL_MS);
@@ -100,7 +147,10 @@ export function Page() {
   }, []);
   const data = snap.data;
   // A fresh snapshot supersedes the answer of the last chaos action.
-  useEffect(() => setChaos(null), [data]);
+  useEffect(() => {
+    setChaos(null);
+    setFeedback((f) => (f && !f.fresh ? { ...f, fresh: true } : f));
+  }, [data]);
   const chaosNow = chaos ?? data?.chaos;
 
   return (
@@ -108,6 +158,17 @@ export function Page() {
       <PageHead title="Executive war room">
         Live from the ACD. Contracts and customers are synthetic; the briefing is a rule template, not generated text.
       </PageHead>
+      <p class="wr-bridge" data-testid="wr-bridge">
+        <span class={data ? "wr-dot wr-dot-live" : "wr-dot"} aria-hidden="true" />
+        <strong>ACD live world</strong>
+        <span>crm-service · separate from the / wallboard (simulator → NATS → kpi-service)</span>
+        <a href="/monitor" onClick={(e) => follow(e, "/monitor")}>
+          Same world: /monitor
+        </a>
+        <a href="/" onClick={(e) => follow(e, "/")}>
+          Other world: / wallboard
+        </a>
+      </p>
       <div class="wr-actions">
         <button type="button" class="button button-small" aria-pressed={kiosk} onClick={() => setKiosk(!kiosk)}>
           {kiosk ? "Leave kiosk mode" : "Kiosk mode"}
@@ -209,7 +270,12 @@ export function Page() {
               {chaosNow && (
                 <ChaosDirector
                   chaos={chaosNow}
-                  onChange={(c) => {
+                  feedback={feedback}
+                  waiting={data.waiting}
+                  onChange={(c, action) => {
+                    // Set the answer after the feedback, so the snapshot effect does not mark it fresh early.
+                    const now = c.steps[c.step - 1];
+                    setFeedback({ action, step: c.step, total: c.total, title: now?.title ?? "", base: data.waiting, fresh: false });
                     setChaos(c);
                     setTick((n) => n + 1);
                   }}
@@ -218,7 +284,7 @@ export function Page() {
               <section class="wr-panel" aria-labelledby="wr-contracts-title">
                 <h2 id="wr-contracts-title">B2B contracts (synthetic)</h2>
                 <div class="wr-scroll" tabIndex={0} role="region" aria-label="Contracts table">
-                  <table class="wr-table" data-testid="wr-contracts">
+                  <table class="wr-table wr-contracts" data-testid="wr-contracts">
                     <thead>
                       <tr>
                         <th scope="col">Customer</th>
