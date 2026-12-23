@@ -58,6 +58,9 @@ type Config struct {
 	// sessions of the key before a rotation. Empty: a random key per process.
 	CustomerSessionKeyFile         string
 	CustomerPreviousSessionKeyFile string
+	// DeployWebhookSecretFile holds the HMAC key of the deploy webhook
+	// (deploy.go). Empty: the webhook answers 503, the board stays idle.
+	DeployWebhookSecretFile string
 }
 
 // FromEnv reads the configuration.
@@ -84,6 +87,7 @@ func FromEnv(c *platform.Config) Config {
 		ElevenLabsWebhookSecretFile:    c.String("ELEVENLABS_WEBHOOK_SECRET_FILE", ""),
 		CustomerSessionKeyFile:         c.String("CUSTOMER_SESSION_KEY_FILE", ""),
 		CustomerPreviousSessionKeyFile: c.String("CUSTOMER_PREVIOUS_SESSION_KEY_FILE", ""),
+		DeployWebhookSecretFile:        c.String("DEPLOY_WEBHOOK_SECRET_FILE", ""),
 	}
 }
 
@@ -95,6 +99,7 @@ type Service struct {
 	web          static
 	auth         *Auth // nil: no login
 	customer     *customerRealm
+	deploy       *deployBoard
 	mon          *promMonitor // nil: no Prometheus configured
 	voiceClient  *http.Client
 	voiceBaseURL string
@@ -116,6 +121,7 @@ func New(cfg Config, log *slog.Logger, reg prometheus.Registerer, ready *platfor
 	s := &Service{
 		cfg: cfg, log: log, ready: ready,
 		clients:      map[chan []byte]struct{}{},
+		deploy:       newDeployBoard(),
 		voiceClient:  newVoiceHTTPClient(),
 		voiceBaseURL: defaultElevenLabsBaseURL,
 		voiceNow:     time.Now,
@@ -241,6 +247,7 @@ func (s *Service) Handler() http.Handler {
 	}
 	mux.HandleFunc("GET /api/v1/monitoring/status", s.monitoringStatus)
 	s.routesVoice(mux)
+	s.routesDeploy(mux)
 	mux.Handle("GET /", s.web)
 	var h http.Handler = mux
 	if s.auth != nil {

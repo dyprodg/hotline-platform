@@ -11,6 +11,7 @@ import { Configurator, codesOf, prune, type Selection, useQuote } from "./config
 import { Contact } from "./contact.tsx";
 import { claim, SERVICE_LABEL, STATE_LABEL } from "./copy.ts";
 import { CoverageCheck } from "./coverage.tsx";
+import { DeployToast } from "./deploy-toast.tsx";
 import { FictionBanner, FictionFooter, Logo } from "./fiction.tsx";
 import { chf } from "./format.ts";
 import { type PulseInput, startPulse } from "./pulse.ts";
@@ -387,6 +388,7 @@ export function Page() {
         </section>
       </main>
       <FictionFooter />
+      <DeployToast />
       {checkout && catalog && quote && (
         <Checkout codes={codes} quote={quote} coverage={coverage} catalogVersion={catalog.catalog_version} onClose={() => setCheckout(false)} />
       )}

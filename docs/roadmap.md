@@ -205,3 +205,22 @@ origins. Path based on the existing host: no DNS, Caddy or Helm change.
 | Customer realm in `wallboard-api` (`customer_auth.go`): own cookie `__Host-hotline_customer_session` (HMAC, audience `customer`, 30 min idle, 8 h absolute, `SameSite=Strict`), Argon2id demo accounts `C-1001`…`C-1030` (public password `demo-helvetiatel`) under the shared two-slot hash limit, allowlist proxy that sets `X-Hotline-Customer` from the session only; the staff proxy refuses `/shop`, `/customer-portal` and `/internal`; staff `/portal` unchanged | 🔨 in review | `TestCustomerSessionIsolatedFromStaff`, `TestCustomerCannotSpoofOtherCustomerID` (`go test -race ./internal/app/wallboard/...`) |
 | Front end: `web/src/shop/` (editorial hero with Canvas 2D particle Switzerland and live pulse, configurator, checkout, coverage map, status, contact) and `web/src/customer/` (login with demo personas, dashboard, QR-bill marked NICHT EINZAHLEN, simulated payment, upgrade, cancellation with one retention offer, tickets, AI support scoped to the session); lazy chunks loaded by `main.tsx`, no `style=`, no new dependency | 🔨 in review | Vitest `src/shop/shop.test.tsx`, `src/customer/customer.test.tsx`, `test/csp.test.ts`; `scripts/budget.ts` shell JS 17.9 kB of 18 kB gz, shell CSS unchanged |
 | Owner decisions: public orders on `orion`, `CUSTOMER_SESSION_KEY_FILE` as Sealed Secret, own host `helvetiatel.dennisdiepolder.com`, customer credentials surviving a restart (journal) | ⬜ owner only | — |
+
+## Stage v5.1: Public live deployment board (`/deploy`)
+
+The release pipeline becomes visible: a public, read-only board follows a
+rollout from the commit to the cluster, and the storefront shows a quiet
+toast while an update rolls out. Public-safe by construction: the webhook
+accepts only an allowlist (`phase`, `short_sha`, `title`, `services` with five
+known names and four states) and refuses everything else; nothing but these
+fields, timestamps, the duration and the last ten rollouts ever reaches a
+browser. No new Go or npm dependency; no `style=` attribute; no DNS, Caddy
+or Helm change (without `DEPLOY_WEBHOOK_SECRET_FILE` the webhook answers 503
+and the board stays idle).
+
+| Item | Status | How it is tested |
+| --- | --- | --- |
+| `wallboard-api` (`deploy.go`): `POST /api/v1/deploy/webhook` with `X-Deploy-Signature: sha256=<hex>` (HMAC-SHA256, constant-time compare, secret file read per request so a rotation needs no restart, 503 without secret, 401 on a bad signature, 8 KiB body, `DisallowUnknownFields`, phase / SHA / service validation, title stripped of control characters and cut to 80); public `GET /api/v1/deploy/status` and `GET /api/v1/deploy/stream` (SSE, heartbeat, slow clients dropped, 200 streams max); ring history of 10; a silent active rollout expires to idle after 30 min; `/deploy` page under the storefront CSP; no session needed (like the voice webhook) | 🔨 in review | `TestDeployWebhookRejectsWithoutSecret`, `TestDeployWebhookHMACVerify`, `TestDeployWebhookStrictAllowlist`, `TestDeployPublicStatusSanitized`, `TestDeploySSEBroadcast`, `TestDeployStaleRolloutExpires` (`go test -race ./internal/app/wallboard/...`) |
+| Front end: `web/src/deploy/` (Commit → CI → Cosign Sign → GHCR → Argo CD → Rollout → Live as animated SVG stages with arrow-key navigation, five service pills, skew-free elapsed timer, history table, `aria-live` announcements, reduced motion) as its own chunk from `main.tsx`; `web/src/shop/deploy-toast.tsx` on `/helvetiatel` (active: «Update rollt gerade aus (sha) — Live ansehen», live: check for 6 s, idle or failed: hidden, dismissible) | 🔨 in review | Vitest `src/deploy/deploy.test.tsx` (asserts no `[style]`), `src/shop/shop.test.tsx`; `scripts/budget.ts`: shell JS 17848 B of 18000 B gz (+48 B for the route), shell CSS 8779 B of 9000 B gz (unchanged) |
+| `release.yml`: optional, non-failing steps `building`, `signing`, `syncing`, `failed` through `scripts/deploy-notify.sh`, skipped without the `DEPLOY_WEBHOOK_URL` variable and a no-op without the `DEPLOY_WEBHOOK_SECRET` secret | 🔨 in review | YAML parsed; no new action |
+| Owner decisions: `DEPLOY_WEBHOOK_SECRET_FILE` as Sealed Secret on `orion`, `DEPLOY_WEBHOOK_URL` / `DEPLOY_WEBHOOK_SECRET` in GitHub, cluster-side `rolling_out` / `live` reports (for example an Argo CD notification) | ⬜ owner only | — |
