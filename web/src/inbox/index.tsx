@@ -24,6 +24,7 @@ import { formatCHF, formatCount, formatDuration, formatMoment } from "../format.
 import { follow, setQuery } from "../nav.ts";
 import { loadAgents, usePersona } from "../persona.tsx";
 import { Chip, ErrorNote, humanize, Icon, PageHead, type Tone, toneOf, useLoad } from "../workspace/ui.tsx";
+import { AutoResolveCard } from "./autoresolve.tsx";
 
 const TICKET_ID_RE = /^TKT-\d{1,8}$/;
 const CUSTOMER_ID_RE = /^C-\d{3,6}$/;
@@ -943,6 +944,8 @@ function IntelligencePane({
   const ov = mini360.data;
   return (
     <>
+      <AutoResolveCard ticket={ticket} onUpdated={onUpdated} onError={onError} />
+
       <section class="inbox-pane" aria-label="AI triage intelligence" data-testid="ai-triage-card">
         <header class="inbox-pane-head">
           <h2>AI Triage</h2>

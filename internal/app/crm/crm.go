@@ -59,6 +59,16 @@ type Config struct {
 	// the browser test harness). Nil: the real ones.
 	Clock  telco.Clock
 	Tokens telco.Tokens
+	// GeminiAPIKeyFile holds the optional Gemini API key of the L1
+	// auto-resolve preview. It is read for every preview, so a rotated
+	// secret takes effect without a restart. Empty or missing: the
+	// zero-cost deterministic analyzer answers (mode "simulated").
+	GeminiAPIKeyFile string
+	// GeminiModel is the model of a live preview; it must have a price in
+	// the FinOps price list. Empty: the price list's default model.
+	GeminiModel string
+	// GeminiEndpoint replaces the Generative Language API base URL (tests).
+	GeminiEndpoint string
 }
 
 // FromEnv reads the configuration.
@@ -74,6 +84,8 @@ func FromEnv(c *platform.Config) Config {
 		PublicWrites:      c.Bool("CRM_PUBLIC_WRITES", false),
 		MCPTokensFile:     c.String("MCP_TOKENS_FILE", ""),
 		MCPAllowedOrigins: origins,
+		GeminiAPIKeyFile:  c.String("GEMINI_API_KEY_FILE", ""),
+		GeminiModel:       c.String("GEMINI_MODEL", ""),
 	}
 }
 
@@ -100,6 +112,7 @@ type Service struct {
 	v4        *v4
 	shop      *storefront
 	warroom   *warroomModule
+	autoRes   *omni.AutoResolveStore
 }
 
 // observer turns engine updates into metrics.
@@ -170,6 +183,7 @@ func New(cfg Config, log *slog.Logger, reg prometheus.Registerer, ready *platfor
 		voice:     newVoiceSessionStore(),
 		shop:      newStorefront(),
 		warroom:   newWarroomModule(),
+		autoRes:   omni.NewAutoResolveStore(omniClock),
 	}
 	if err := s.initV4(); err != nil {
 		return nil, err
