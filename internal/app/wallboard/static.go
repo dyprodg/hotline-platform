@@ -31,6 +31,8 @@ var pages = []string{
 	"/report", "/wfm", "/inbox", "/portal", "/workspace", "/voice", "/finops", "/admin/users",
 	// v4 control room
 	"/monitor", "/routing", "/flows", "/integrations", "/adherence",
+	// v4.5 flex showpieces
+	"/warroom", "/twin",
 }
 
 // encodings are the precompressed variants the web build writes next to a

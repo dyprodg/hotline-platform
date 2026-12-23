@@ -424,7 +424,7 @@ func TestV3PagesAndSessionWithoutLogin(t *testing.T) {
 	h := webService(t, site)
 	want := []string{"/", "/wallboard", "/flow", "/crm", "/catalog", "/queues", "/agents", "/call-lab",
 		"/report", "/wfm", "/inbox", "/portal", "/workspace", "/voice", "/finops", "/admin/users",
-		"/monitor", "/routing", "/flows", "/integrations", "/adherence"}
+		"/monitor", "/routing", "/flows", "/integrations", "/adherence", "/warroom", "/twin"}
 	if !slices.Equal(pages, want) || !slices.Equal(api.AllowedRoutesFor(api.PlatformRoleAdmin), pages) {
 		t.Fatalf("pages = %v", pages)
 	}

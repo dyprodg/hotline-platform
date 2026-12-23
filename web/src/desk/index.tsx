@@ -32,6 +32,7 @@ import { formatCHF, formatCount, formatMoment } from "../format.ts";
 import { usePersona } from "../persona.tsx";
 import { Section, TableBox } from "../ui.tsx";
 import { Chip, ErrorNote, humanize, Icon, PageHead, toneOf, TraceTable, useLoad } from "../workspace/ui.tsx";
+import { Copilot } from "./copilot.tsx";
 import "./desk.css";
 
 type AgentStatus = "Offline" | "On Queue" | "On Call" | "ACW" | "Break" | "Training";
@@ -636,6 +637,8 @@ export function Page() {
                   <h2>Guardrails & Wrap-Up</h2>
                   <Chip tone={status === "ACW" ? "warn" : "good"}>{status}</Chip>
                 </header>
+
+                <Copilot turns={session.turns} picked={wrapCode} onPick={setWrapCode} />
 
                 {activeScenario && (
                   <div>

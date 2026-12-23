@@ -21,6 +21,8 @@
   <symbol id="nodes" viewBox="0 0 24 24"><path d="M3 4h6v5H3zM15 15h6v5h-6zM15 4h6v5h-6zM9 6.5h6M18 9v6"/></symbol>
   <symbol id="plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></symbol>
   <symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></symbol>
+  <symbol id="radar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12 18.5 5.5M12 3v2M21 12h-2"/></symbol>
+  <symbol id="twin" viewBox="0 0 24 24"><path d="M3 12h5l3-5h10M8 12l3 5h10M18 4l3 3-3 3M18 14l3 3-3 3M5 9v6"/></symbol>
   <symbol id="shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6zM9 12l2 2 4-4"/></symbol>
   <symbol id="rail" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM9 4v16M16 10l-2 2 2 2"/></symbol>
   <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
