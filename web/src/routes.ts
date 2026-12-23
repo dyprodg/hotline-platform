@@ -10,10 +10,24 @@ export interface PageModule {
   Page: FunctionComponent;
 }
 
+/** The groups of the rail, in order. */
+export const GROUPS = {
+  ops: "Operations",
+  plan: "Planning",
+  auto: "Automation",
+  customers: "Customers",
+  admin: "Admin",
+} as const;
+
+export type Group = keyof typeof GROUPS;
+
 export interface Route {
   path: string;
   label: string;
   title: string;
+  group: Group;
+  /** Symbol in /icons.svg. */
+  icon: string;
   /** Pages that talk to the CRM show the persona selector. */
   crm?: boolean;
   /** Only administrators get this page; it stays open to them in view-as. */
@@ -22,24 +36,26 @@ export interface Route {
 }
 
 export const ROUTES: readonly Route[] = [
-  { path: "/", label: "Live", title: "Live wallboard" },
-  { path: "/flow", label: "Flow", title: "Traffic flow", load: () => import("./flow/index.tsx") },
-  { path: "/crm", label: "CRM", title: "Customer 360", crm: true, load: () => import("./crm/index.tsx") },
-  { path: "/catalog", label: "Catalog", title: "Catalog studio", crm: true, load: () => import("./catalog/index.tsx") },
-  { path: "/inbox", label: "Inbox", title: "Written inbox", crm: true, load: () => import("./inbox/index.tsx") },
-  { path: "/portal", label: "Portal", title: "My HelvetiaTel", load: () => import("./portal/index.tsx") },
-  { path: "/queues", label: "2nd Level", title: "Second-level queue", crm: true, load: () => import("./queues/index.tsx") },
-  { path: "/agents", label: "Agents", title: "Agents and permissions", crm: true, load: () => import("./agents/index.tsx") },
-  { path: "/call-lab", label: "Call Lab", title: "Call Lab", crm: true, load: () => import("./calllab/index.tsx") },
-  { path: "/wfm", label: "WFM", title: "Workforce management", crm: true, load: () => import("./wfm/index.tsx") },
-  { path: "/workspace", label: "Desk", title: "Agent Desktop", crm: true, load: () => import("./desk/index.tsx") },
-  { path: "/voice", label: "Voice", title: "Live Voice Studio", load: () => import("./voice/index.tsx") },
-  { path: "/finops", label: "FinOps", title: "AI FinOps & Governance", load: () => import("./finops/index.tsx") },
-  { path: "/report", label: "Report", title: "Report", load: () => import("./report/index.tsx") },
+  { path: "/", label: "Live", title: "Live wallboard", group: "ops", icon: "pulse" },
+  { path: "/flow", label: "Flow", title: "Traffic flow", group: "ops", icon: "river", load: () => import("./flow/index.tsx") },
+  { path: "/crm", label: "CRM", title: "Customer 360", group: "customers", icon: "person", crm: true, load: () => import("./crm/index.tsx") },
+  { path: "/catalog", label: "Catalog", title: "Catalog studio", group: "customers", icon: "box", crm: true, load: () => import("./catalog/index.tsx") },
+  { path: "/inbox", label: "Inbox", title: "Written inbox", group: "ops", icon: "tray", crm: true, load: () => import("./inbox/index.tsx") },
+  { path: "/portal", label: "Portal", title: "My HelvetiaTel", group: "customers", icon: "globe", load: () => import("./portal/index.tsx") },
+  { path: "/queues", label: "2nd Level", title: "Second-level queue", group: "customers", icon: "ladder", crm: true, load: () => import("./queues/index.tsx") },
+  { path: "/agents", label: "Agents", title: "Agents and permissions", group: "admin", icon: "id", crm: true, load: () => import("./agents/index.tsx") },
+  { path: "/call-lab", label: "Call Lab", title: "Call Lab", group: "auto", icon: "flask", crm: true, load: () => import("./calllab/index.tsx") },
+  { path: "/wfm", label: "WFM", title: "Workforce management", group: "plan", icon: "calendar", crm: true, load: () => import("./wfm/index.tsx") },
+  { path: "/workspace", label: "Desk", title: "Agent Desktop", group: "ops", icon: "headset", crm: true, load: () => import("./desk/index.tsx") },
+  { path: "/voice", label: "Voice", title: "Live Voice Studio", group: "ops", icon: "wave", load: () => import("./voice/index.tsx") },
+  { path: "/finops", label: "FinOps", title: "AI FinOps & Governance", group: "auto", icon: "coin", load: () => import("./finops/index.tsx") },
+  { path: "/report", label: "Report", title: "Report", group: "plan", icon: "chart", load: () => import("./report/index.tsx") },
   {
     path: "/admin/users",
     label: "Admin",
     title: "Accounts and governance",
+    group: "admin",
+    icon: "shield",
     crm: true,
     adminOnly: true,
     load: () => import("./admin/index.tsx"),

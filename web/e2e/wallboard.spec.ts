@@ -108,3 +108,45 @@ test.describe("connection problems", () => {
     await expect(page.getByTestId("connection")).toHaveText("Waiting for figures");
   });
 });
+
+test.describe("on a wall screen", () => {
+  /** How far the canvas scrolls, and how much screen it leaves unused to its right. */
+  const measure = (page: Page) =>
+    page.evaluate(() => {
+      const main = document.querySelector("main") as HTMLElement;
+      return { scroll: main.scrollHeight - main.clientHeight, right: innerWidth - main.getBoundingClientRect().right };
+    });
+
+  for (const [width, height] of [
+    [1920, 1080],
+    [2560, 1080],
+  ] as const)
+    test(`fits ${width}×${height} edge to edge without scrolling`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      await expect(page.getByTestId("offered")).toHaveText(/\d/);
+      expect(await measure(page)).toEqual({ scroll: 0, right: 0 });
+    });
+
+  test("kiosk mode drops the rail, stays dark and fits", async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/?kiosk=1");
+    await expect(page.getByTestId("offered")).toHaveText(/\d/);
+    await expect(page.getByRole("navigation", { name: "Pages" })).toBeHidden();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    expect(await measure(page)).toEqual({ scroll: 0, right: 0 });
+    await page.getByRole("button", { name: "Wall screen mode" }).click();
+    await expect(page.getByRole("navigation", { name: "Pages" })).toBeVisible();
+  });
+
+  test.describe("with reduced motion", () => {
+    test.use({ reducedMotion: "reduce" });
+
+    test("nothing keeps moving", async ({ page }) => {
+      await page.goto("/");
+      await expect(page.getByTestId("connection")).toHaveText("Live");
+      await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
+    });
+  });
+});

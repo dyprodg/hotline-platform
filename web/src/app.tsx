@@ -1,10 +1,12 @@
 import type { FunctionComponent } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
-import { follow, onNavigate } from "./nav.ts";
-import { PersonaBar } from "./persona.tsx";
-import { allowed, type Route, routeFor, routesFor } from "./routes.ts";
-import { loadSession, onViewAs, PLATFORM_ROLE_LABELS, type Session, setViewAs, signOut } from "./session.ts";
+import { onNavigate } from "./nav.ts";
+import { allowed, ROUTES, type Route, routeFor, routesFor } from "./routes.ts";
+import { loadSession, onViewAs, type Session } from "./session.ts";
+import { Rail } from "./shell/rail.tsx";
+import { applyTheme, kioskAsked, railStored, remember, typing } from "./shell/theme.ts";
+import { Topbar } from "./shell/topbar.tsx";
 import { Wallboard } from "./wallboard/view.tsx";
 
 // Loaded page modules, kept for the whole visit.
@@ -36,6 +38,38 @@ export function App() {
   // The quick switcher is a chunk of its own, fetched on first use.
   const [palette, setPalette] = useState<PaletteModule | null>(null);
   const [switching, setSwitching] = useState(false);
+  const [expanded, setExpanded] = useState(() => (railStored() ?? (innerWidth >= 1200 ? "expanded" : "")) === "expanded");
+  const [kiosk, setKiosk] = useState(kioskAsked);
+
+  const toggleRail = () => {
+    remember("hp.rail", expanded ? "collapsed" : "expanded");
+    setExpanded(!expanded);
+  };
+  // Wall screen mode: fullscreen where the browser allows it, the layout in any case.
+  const toggleKiosk = () => {
+    if (!kiosk) document.documentElement.requestFullscreen?.().catch(() => {});
+    else if (document.fullscreenElement) void document.exitFullscreen();
+    setKiosk(!kiosk);
+  };
+
+  useEffect(() => applyTheme(kiosk), [kiosk]);
+
+  useEffect(() => {
+    // Leaving fullscreen (Esc) leaves the mode too.
+    const onFullscreen = () => !document.fullscreenElement && setKiosk(false);
+    const onKey = (event: KeyboardEvent) => {
+      if (typing(event) || switching) return;
+      if (event.key === "[") toggleRail();
+      else if (event.key === "f" || event.key === "F") toggleKiosk();
+      else if (event.key === "Escape" && kiosk) setKiosk(false);
+    };
+    document.addEventListener("fullscreenchange", onFullscreen);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFullscreen);
+      window.removeEventListener("keydown", onKey);
+    };
+  });
 
   useEffect(() => {
     const load = () => void loadSession().then(setSession);
@@ -61,79 +95,41 @@ export function App() {
     document.title = `${route.title} · Hotline platform`;
     // After a change of page the focus moves on, as with a full page load.
     if (!first.current) main.current?.focus();
+    main.current?.scrollTo?.(0, 0);
     first.current = false;
   }, [route]);
 
   const routes = routesFor(session);
   const admin = session?.role === "admin";
-  const viewAs = admin && session.effectiveRole !== "admin" ? session.effectiveRole : undefined;
   // The accounts page stays open to an administrator in view-as: it holds the switch back.
   const waitingSession = session === null && route.adminOnly === true;
   const open = !waitingSession && (allowed(route, session) || (admin && route.adminOnly === true));
 
   return (
-    <>
+    <div class="app" data-rail={expanded ? "expanded" : "collapsed"} data-kiosk={kiosk ? "" : undefined}>
       <a class="skip" href="#main">
         Skip to content
       </a>
-      <header class="site-head">
-        <p class="brand">Hotline platform</p>
-        <nav aria-label="Pages">
-          {routes.map((r) => (
-            <a
-              key={r.path}
-              href={r.path}
-              aria-current={r.path === route.path ? "page" : undefined}
-              onClick={(event) => follow(event, r.path)}
-            >
-              {r.label}
-            </a>
-          ))}
-          <button
-            type="button"
-            class="nav-key"
-            title="Quick switcher: jump to a page or a customer"
-            aria-keyshortcuts="Meta+K Control+K"
-            onClick={() => setSwitching(true)}
-          >
-            <span class="visually-hidden">Quick switcher </span>⌘K
-          </button>
-          {viewAs ? (
-            <button type="button" class="role-badge" data-testid="role-badge" title="Back to your own role" onClick={() => setViewAs("")}>
-              View as {PLATFORM_ROLE_LABELS[viewAs]} <span aria-hidden="true">×</span>
-              <span class="visually-hidden">, reset</span>
-            </button>
-          ) : (
-            session?.role &&
-            (admin ? (
-              <a class="role-badge" data-testid="role-badge" href="/admin/users" onClick={(event) => follow(event, "/admin/users")}>
-                Role · {PLATFORM_ROLE_LABELS[session.role]}
-              </a>
-            ) : (
-              <span class="role-badge" data-testid="role-badge">
-                Role · {PLATFORM_ROLE_LABELS[session.role]}
-              </span>
-            ))
-          )}
-          {session?.auth && (
-            <button type="button" class="sign-out" onClick={() => void signOut()} title={`Signed in as ${session.user}`}>
-              Sign out
-            </button>
-          )}
-        </nav>
-        {route.crm && <PersonaBar />}
-      </header>
-      <main id="main" ref={main} tabIndex={-1}>
-        <Page key={route.path + search} route={route} blocked={!open && !waitingSession} waiting={waitingSession} />
-      </main>
-      <footer class="site-foot">
-        <p>All data is synthetic. HelvetiaTel AG does not exist.</p>
-        <p>
+      <Rail routes={routes} current={route.path} expanded={expanded} onToggle={toggleRail} />
+      <Topbar
+        route={route}
+        session={session}
+        monitor={allowed(ROUTES[0] as Route, session)}
+        kiosk={kiosk}
+        onKiosk={toggleKiosk}
+        onSwitch={() => setSwitching(true)}
+      />
+      <main id="main" class="app-main" ref={main} tabIndex={-1}>
+        <div class="canvas">
+          <Page key={route.path + search} route={route} blocked={!open && !waitingSession} waiting={waitingSession} />
+        </div>
+        <footer class="canvas-foot">
+          <p>All data is synthetic. HelvetiaTel AG does not exist.</p>
           <a href="https://github.com/dyprodg/hotline-platform">Source code</a>
-        </p>
-      </footer>
+        </footer>
+      </main>
       {switching && palette && <palette.Palette routes={routes} onClose={() => setSwitching(false)} />}
-    </>
+    </div>
   );
 }
 

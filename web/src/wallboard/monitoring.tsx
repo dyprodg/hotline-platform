@@ -2,24 +2,49 @@
 // alerts, from wallboard-api's reduced summary.
 import { useEffect, useState } from "preact/hooks";
 
-import { type MonitoringStatus, monitoringStatus } from "../api/crm.ts";
+import { type MonitoringStatus, monitoringStatus } from "../api/monitoring.ts";
 import { formatCount, formatMoment } from "../format.ts";
 
 const EVERY_MS = 30_000;
 
-export function MonitoringStrip() {
-  const [status, setStatus] = useState<MonitoringStatus | null | undefined>(undefined);
+// One poll for every reader: the strip on the wallboard and the emergency
+// slot of the topbar share it; it stops when the last one goes.
+let latest: MonitoringStatus | null | undefined;
+const readers = new Set<(status: MonitoringStatus | null) => void>();
+let timer: ReturnType<typeof setInterval> | undefined;
+let abort: AbortController | undefined;
+
+function poll() {
+  const signal = (abort = new AbortController()).signal;
+  void monitoringStatus(signal).then((status) => {
+    if (signal.aborted) return;
+    latest = status;
+    for (const read of readers) read(status);
+  });
+}
+
+/** The monitoring summary, refreshed every 30 seconds while enabled. */
+export function useMonitoring(enabled = true): MonitoringStatus | null | undefined {
+  const [status, setStatus] = useState(latest);
   useEffect(() => {
-    const abort = new AbortController();
-    const load = () => void monitoringStatus(abort.signal).then((s) => !abort.signal.aborted && setStatus(s));
-    load();
-    const timer = setInterval(load, EVERY_MS);
+    if (!enabled) return;
+    readers.add(setStatus);
+    if (readers.size === 1) {
+      poll();
+      timer = setInterval(poll, EVERY_MS);
+    }
     return () => {
-      abort.abort();
+      readers.delete(setStatus);
+      if (readers.size > 0) return;
       clearInterval(timer);
+      abort?.abort();
     };
-  }, []);
-  return <MonitoringView status={status} />;
+  }, [enabled]);
+  return enabled ? status : undefined;
+}
+
+export function MonitoringStrip() {
+  return <MonitoringView status={useMonitoring()} />;
 }
 
 export function MonitoringView({ status }: { status: MonitoringStatus | null | undefined }) {

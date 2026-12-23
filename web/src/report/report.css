@@ -1,0 +1,105 @@
+/* Charts of the report (/report), loaded with its chunk, not with the shell. */
+/* Charts */
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  column-gap: var(--gap);
+}
+
+.chart {
+  min-width: 0;
+  padding: 1rem 0 2.5rem;
+  border-top: 1px solid var(--ink);
+}
+
+.chart figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.chart-title {
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.plot {
+  position: relative;
+  min-height: 220px;
+}
+
+.plot svg {
+  display: block;
+  max-width: 100%;
+  touch-action: pan-y;
+}
+
+.grid {
+  stroke: var(--line);
+}
+
+.baseline,
+.crosshair {
+  stroke: var(--line-strong);
+}
+
+.tick {
+  fill: var(--ink-2);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.hover {
+  fill: var(--hover);
+}
+
+.mark-answered {
+  fill: var(--answered);
+}
+
+.mark-abandoned {
+  fill: var(--abandoned);
+}
+
+.line {
+  fill: none;
+  stroke: var(--answered);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.dot {
+  fill: var(--answered);
+  stroke: var(--page);
+  stroke-width: 2;
+}
+
+.tooltip {
+  position: absolute;
+  top: 0.5rem;
+  left: var(--tip-start, auto);
+  right: var(--tip-end, auto);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--edge-2);
+  border-radius: var(--r-1);
+  background: var(--bg-4);
+  box-shadow: var(--shadow-pop);
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.tooltip strong {
+  color: var(--ink);
+}
+
+.tooltip .key {
+  height: 2px;
+  vertical-align: middle;
+}

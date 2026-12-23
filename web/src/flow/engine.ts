@@ -88,8 +88,15 @@ export class FlowEngine {
 
   /** Reads the colours of the page, for light and dark mode. */
   readPalette(): void {
-    const style = getComputedStyle(document.documentElement);
-    const v = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
+    // The tokens are light-dark() pairs, which a canvas cannot read: a probe
+    // element resolves each one to the colour of the active theme.
+    const probe = document.createElement("i");
+    probe.hidden = true;
+    (this.canvas.parentElement ?? document.body).append(probe);
+    const v = (name: string, fallback: string) => {
+      probe.style.setProperty("color", `var(${name}, ${fallback})`);
+      return getComputedStyle(probe).color || fallback;
+    };
     this.palette = {
       ink: v("--ink", this.palette.ink),
       ink2: v("--ink-2", this.palette.ink2),
@@ -98,6 +105,7 @@ export class FlowEngine {
       anomaly: v("--accent", this.palette.anomaly),
       page: v("--page", this.palette.page),
     };
+    probe.remove();
     this.background = null;
   }
 

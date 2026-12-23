@@ -23,9 +23,18 @@ export function TableBox(props: { label: string; children: ComponentChildren }) 
   );
 }
 
-export function Section(props: { id: string; title: string; aside?: ComponentChildren; children: ComponentChildren }) {
+export function Section(props: {
+  id: string;
+  title: string;
+  aside?: ComponentChildren;
+  /** Extra classes, for example a panel's place in a page grid. */
+  cls?: string;
+  /** ok, warn or breach: the panel's edge says it, a glyph inside repeats it. */
+  tone?: string | undefined;
+  children: ComponentChildren;
+}) {
   return (
-    <section class="section" aria-labelledby={props.id}>
+    <section class={props.cls ? `section ${props.cls}` : "section"} aria-labelledby={props.id} data-tone={props.tone}>
       <header class="section-head">
         <h2 id={props.id}>{props.title}</h2>
         {props.aside && <p>{props.aside}</p>}

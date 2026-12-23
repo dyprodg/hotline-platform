@@ -2,17 +2,9 @@
    Swiss Precision Editorial consumer layout; imported ONLY in portal/index.tsx. */
 
 :root {
-  --portal-savings-bg: #edf7ef;
-  --portal-confirm-bg: #edf7ef;
-  --portal-switch-bg: #ffffff;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --portal-savings-bg: #152619;
-    --portal-confirm-bg: #152619;
-    --portal-switch-bg: #17191c;
-  }
+  --portal-savings-bg: light-dark(#edf7ef, #152619);
+  --portal-confirm-bg: light-dark(#edf7ef, #152619);
+  --portal-switch-bg: light-dark(#ffffff, #17191c);
 }
 
 /* Impersonation switcher bar */

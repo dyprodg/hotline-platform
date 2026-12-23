@@ -1,0 +1,129 @@
+/* Design tokens of the control room (v4.5): the first stylesheet of the
+   shell. Dark first, light of equal rank. Every colour is one light-dark()
+   pair, so the operating system decides by default and
+   <html data-theme="dark|light"> (kiosk, theme button) overrides it without
+   a second block. Depth comes from five surface steps, crisp hairlines and an
+   inner top highlight, not from blurred shadows. The names of before
+   (--page, --surface, --ink, --line …) stay as aliases at the end, so every
+   page keeps working. web/test/tokens.test.ts checks the contrast pairs. */
+@layer tokens;
+
+@layer tokens {
+  :root {
+    color-scheme: light dark;
+
+    /* Surfaces: obsidian, slightly cool (hue 250), never plain grey. */
+    --bg-0: light-dark(oklch(96.5% 0.004 250), oklch(14.5% 0.008 250)); /* app ground */
+    --bg-1: light-dark(oklch(98.5% 0.003 250), oklch(18.5% 0.01 250)); /* rail, topbar */
+    --bg-2: light-dark(oklch(100% 0 0), oklch(21.5% 0.012 250)); /* panel, card */
+    --bg-3: light-dark(oklch(97% 0.004 250), oklch(25.5% 0.014 250)); /* raised, hover */
+    --bg-4: light-dark(oklch(100% 0 0), oklch(30% 0.016 250)); /* popover, overlay */
+    --bg-inset: light-dark(oklch(94% 0.006 250), oklch(12% 0.008 250)); /* wells, tracks */
+
+    --edge-1: light-dark(oklch(20% 0.02 250 / 0.11), oklch(100% 0 0 / 0.08));
+    --edge-2: light-dark(oklch(20% 0.02 250 / 0.2), oklch(100% 0 0 / 0.14));
+    --edge-hi: light-dark(oklch(100% 0 0 / 0.9), oklch(100% 0 0 / 0.055));
+
+    --ink-1: light-dark(oklch(20% 0.012 250), oklch(96% 0.004 250));
+    --ink-2: light-dark(oklch(40% 0.014 250), oklch(76% 0.01 250));
+    --ink-3: light-dark(oklch(48% 0.014 250), oklch(66% 0.012 250)); /* labels, 4.5:1 */
+    --ink-inv: light-dark(oklch(98% 0 0), oklch(14% 0.008 250));
+
+    /* Status: a mark colour (lines, glyphs, 3:1) and an ink for text (4.5:1).
+       A colour never stands alone: ● ok, ▲ warn, ■ breach. */
+    --c-ok: light-dark(oklch(52% 0.15 150), oklch(78% 0.17 150));
+    --c-warn: light-dark(oklch(66% 0.15 75), oklch(82% 0.16 80));
+    --c-warn-ink: light-dark(oklch(50% 0.12 65), oklch(82% 0.16 80));
+    --c-breach: light-dark(oklch(55% 0.21 28), oklch(68% 0.21 28));
+    --c-breach-ink: light-dark(oklch(50% 0.2 28), oklch(76% 0.15 28));
+    --c-info: light-dark(oklch(52% 0.16 250), oklch(72% 0.14 245));
+    --c-ok-bg: color-mix(in oklch, var(--c-ok) 14%, transparent);
+    --c-warn-bg: color-mix(in oklch, var(--c-warn) 16%, transparent);
+    --c-breach-bg: color-mix(in oklch, var(--c-breach) 15%, transparent);
+    --c-info-bg: color-mix(in oklch, var(--c-info) 14%, transparent);
+
+    /* Escalation rings, AI and human, channels, simulation. */
+    --c-r1: light-dark(oklch(50% 0.13 235), oklch(74% 0.12 230));
+    --c-r2: light-dark(oklch(56% 0.14 65), oklch(76% 0.15 75));
+    --c-r3: var(--c-breach);
+    --c-ai: light-dark(oklch(50% 0.2 295), oklch(72% 0.17 295));
+    --c-human: light-dark(oklch(48% 0.1 205), oklch(80% 0.1 200));
+    --c-voice: light-dark(oklch(50% 0.15 250), oklch(74% 0.13 245));
+    --c-chat: light-dark(oklch(50% 0.11 180), oklch(78% 0.14 175));
+    --c-email: light-dark(oklch(52% 0.11 75), oklch(78% 0.12 85));
+    --c-portal: light-dark(oklch(50% 0.17 340), oklch(74% 0.14 330));
+    --c-sim: light-dark(oklch(48% 0.18 300), oklch(74% 0.14 300));
+    --edge-focus: var(--c-info);
+
+    --shadow-pop: 0 12px 32px -8px light-dark(oklch(20% 0.02 250 / 0.2), oklch(0% 0 0 / 0.6)), 0 0 0 1px var(--edge-2);
+
+    /* Shape, space, type, motion */
+    --r-1: 6px;
+    --r-2: 10px;
+    --r-3: 14px;
+    --density: 1;
+    --sp-1: calc(4px * var(--density));
+    --sp-2: calc(8px * var(--density));
+    --sp-3: calc(12px * var(--density));
+    --sp-4: calc(16px * var(--density));
+    --sp-5: calc(24px * var(--density));
+    --font-ui: system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --fs-2xs: 0.6875rem;
+    --fs-xs: 0.75rem;
+    --fs-sm: 0.8125rem;
+    --fs-md: 0.9375rem;
+    --fs-lg: 1.125rem;
+    --kpi-s: clamp(1.5rem, 2.2cqi, 2.25rem);
+    --kpi-m: clamp(1.75rem, 3.4cqi, 3.25rem);
+    --kpi-xl: clamp(3rem, 9cqi, 9rem);
+    --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --t-fast: 120ms;
+    --t-med: 220ms;
+    --t-slow: 600ms;
+    --rail-w: 15rem;
+    --topbar-h: 3rem;
+    --foot-h: 1.75rem;
+    --pad: clamp(0.75rem, 1.2vw, 1.25rem);
+
+    /* The names of before, now aliases: every page keeps working. */
+    --page: var(--bg-0);
+    --surface: var(--bg-2);
+    --ink: var(--ink-1);
+    --line: light-dark(oklch(89.5% 0.006 250), oklch(31% 0.013 250));
+    --line-strong: light-dark(oklch(67% 0.012 250), oklch(54% 0.014 250));
+    --accent: light-dark(#ff3b14, #ff5a38);
+    --accent-ink: light-dark(#b52504, #ff8a70);
+    --good: var(--c-ok);
+    --caution: var(--c-warn-ink);
+    --answered: light-dark(#2a6fc4, #4a90e0);
+    --abandoned: light-dark(#e8380f, #f0532d);
+    --hover: light-dark(oklch(20% 0.02 250 / 0.06), oklch(100% 0 0 / 0.08));
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+  }
+
+  :root[data-theme="light"] {
+    color-scheme: light;
+  }
+}
+
+/* Motion only marks a change of state; with reduced motion nothing moves,
+   the states stay visible. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-fast: 0ms;
+    --t-med: 0ms;
+    --t-slow: 0ms;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}

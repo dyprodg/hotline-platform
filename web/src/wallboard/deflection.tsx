@@ -18,6 +18,7 @@ export function Deflection({ snapshot }: { snapshot: Snapshot | null }) {
   return (
     <Section
       id="deflection"
+      cls="wb-defl"
       title="What AI deflection buys you"
       aside={`Erlang C, target ${formatPercent(TARGET_LEVEL)} in ${TARGET_SECONDS}s`}
     >

@@ -2,26 +2,6 @@
    style.css. Red (--accent) only marks things; text in red uses --accent-ink,
    which keeps 4.5:1 in both colour schemes. */
 
-/* The footer starts below the fold, so a page arriving late cannot move it. */
-main {
-  min-height: 100vh;
-}
-
-nav {
-  flex-wrap: wrap;
-  column-gap: 1.25rem;
-}
-
-@media (max-width: 40rem) {
-  nav {
-    column-gap: 0.875rem;
-  }
-  nav a,
-  nav .sign-out {
-    padding: 0.625rem 0 calc(0.625rem - 2px);
-  }
-}
-
 code,
 pre {
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -89,7 +69,7 @@ h3 {
   min-height: 2.75rem;
   padding: 0.5rem 0.875rem;
   border: 1px solid var(--line-strong);
-  border-radius: 0;
+  border-radius: var(--r-1);
   background: var(--surface);
   color: var(--ink);
   font: inherit;
@@ -355,97 +335,6 @@ td.tags {
 .deflection-saved td {
   border-bottom-color: var(--ink);
   font-weight: 600;
-}
-
-/* Flow */
-.flow {
-  padding-bottom: 2.5rem;
-  border-top: 1px solid var(--ink);
-}
-
-.flow-tools {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.5rem 1.5rem;
-  padding: 0.75rem 0;
-}
-
-.key-flow,
-.key-anomaly {
-  border-radius: 50%;
-}
-
-.key-flow {
-  background: var(--answered);
-}
-
-.key-anomaly {
-  background: var(--accent);
-}
-
-.flow-stage {
-  position: relative;
-  width: 100%;
-  border: 1px solid var(--line);
-  background: var(--page);
-}
-
-.flow-stage canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-  cursor: crosshair;
-}
-
-.flow-inspect {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(12rem, 1fr);
-  gap: 1rem var(--gap);
-  margin-top: 1rem;
-}
-
-@media (max-width: 40rem) {
-  .flow-inspect {
-    grid-template-columns: 1fr;
-  }
-}
-
-.stage-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-  gap: 0.5rem;
-}
-
-.stage {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.625rem;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-  font-size: 0.875rem;
-  text-align: left;
-  cursor: pointer;
-}
-
-.stage[aria-pressed="true"] {
-  border-color: var(--ink);
-  box-shadow: inset 0 -2px 0 var(--accent);
-}
-
-.stage-count {
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  font-variant-numeric: tabular-nums;
-}
-
-.inspector {
-  padding: 0.75rem 1rem;
-  border-left: 2px solid var(--ink);
 }
 
 /* Customer 360 */
@@ -832,38 +721,3 @@ pre {
   }
 }
 
-/* Header extras: the quick switcher key and the role badge. */
-.nav-key,
-.role-badge {
-  align-self: center;
-  min-height: 1.75rem;
-  padding: 0.125rem 0.5rem;
-  border: 1px solid var(--line-strong);
-  background: none;
-  color: var(--ink-2);
-  font: inherit;
-  font-size: 0.8125rem;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.4;
-  white-space: nowrap;
-}
-
-nav a.role-badge {
-  margin: 0;
-  padding: 0.125rem 0.5rem;
-  border: 1px solid var(--line-strong);
-}
-
-button.nav-key,
-button.role-badge {
-  cursor: pointer;
-}
-
-:is(.nav-key, a.role-badge, button.role-badge):hover {
-  border-color: var(--ink);
-  color: var(--ink);
-}
-
-.role-badge {
-  box-shadow: inset 2px 0 0 var(--accent);
-}

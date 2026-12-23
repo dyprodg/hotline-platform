@@ -6,6 +6,8 @@
 // Rappen (1 CHF = 100 Rappen).
 import { type PlatformRole, toLogin, withViewAs } from "../session.ts";
 
+// Kept apart so the shell can poll it without loading this whole client.
+export { type MonitoringStatus, monitoringStatus } from "./monitoring.ts";
 export type { PlatformRole };
 
 export type Outcome =
@@ -394,12 +396,6 @@ export interface CallLabRunResult {
   scenario: string;
   outcome: Outcome;
   steps: CallLabStep[];
-}
-
-export interface MonitoringStatus {
-  configured: boolean;
-  targets: { up: number; down: number };
-  alerts: { name: string; severity: string; since: string }[];
 }
 
 // ------------------------------------------------------------- v3: accounts
@@ -930,22 +926,3 @@ export const crm = {
   dunInvoice: (customerId: string, invoiceId: string, reason = "", o?: RequestOptions) =>
     request<Invoice>("POST", `/customers/${id(customerId)}/invoices/${id(invoiceId)}/dunning`, reason ? { reason } : {}, o),
 };
-
-/** The reduced Prometheus summary of wallboard-api. */
-export async function monitoringStatus(signal?: AbortSignal): Promise<MonitoringStatus | null> {
-  try {
-    const init: RequestInit = { cache: "no-store" };
-    if (signal) init.signal = signal;
-    const response = await fetch("/api/v1/monitoring/status", init);
-    if (!response.ok) return null;
-    const body = (await response.json()) as Partial<MonitoringStatus>;
-    if (typeof body.configured !== "boolean") return null;
-    return {
-      configured: body.configured,
-      targets: { up: body.targets?.up ?? 0, down: body.targets?.down ?? 0 },
-      alerts: Array.isArray(body.alerts) ? body.alerts : [],
-    };
-  } catch {
-    return null;
-  }
-}
