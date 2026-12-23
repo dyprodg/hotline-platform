@@ -50,6 +50,12 @@ export const ROUTES: readonly Route[] = [
   { path: "/voice", label: "Voice", title: "Live Voice Studio", group: "ops", icon: "wave", load: () => import("./voice/index.tsx") },
   { path: "/finops", label: "FinOps", title: "AI FinOps & Governance", group: "auto", icon: "coin", load: () => import("./finops/index.tsx") },
   { path: "/report", label: "Report", title: "Report", group: "plan", icon: "chart", load: () => import("./report/index.tsx") },
+  // v4 control room (one entry per module; each page is its own chunk).
+  { path: "/monitor", label: "Live Ops", title: "Live operations", group: "ops", icon: "screen", crm: true, load: () => import("./monitor/index.tsx") },
+  { path: "/routing", label: "Routing", title: "Routing hub", group: "auto", icon: "fork", crm: true, load: () => import("./routing/index.tsx") },
+  { path: "/flows", label: "Flows", title: "Flow Studio", group: "auto", icon: "nodes", crm: true, load: () => import("./flows/index.tsx") },
+  { path: "/integrations", label: "Integrations", title: "API docking (mock only)", group: "admin", icon: "plug", crm: true, load: () => import("./integrations/index.tsx") },
+  { path: "/adherence", label: "Adherence", title: "Real-time adherence", group: "plan", icon: "target", crm: true, load: () => import("./adherence/index.tsx") },
   {
     path: "/admin/users",
     label: "Admin",

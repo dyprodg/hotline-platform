@@ -1,0 +1,132 @@
+/* /integrations — imported only by web/src/integrations/index.tsx (own chunk). */
+
+.int-shell {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.int-banner {
+  margin: 0;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--good);
+  background: var(--surface);
+}
+
+.int-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.int-small {
+  font-size: 0.8125rem;
+}
+
+.int-blueprints {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.int-card {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.int-card h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1rem;
+}
+
+.int-card h3 {
+  font-size: 0.9375rem;
+}
+
+.int-card p {
+  margin: 0.2rem 0;
+}
+
+.int-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: 0.75rem;
+}
+
+.int-form {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.int-form label:not(.int-check) {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.int-check,
+.int-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.int-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.int-result {
+  margin-top: 0.75rem;
+}
+
+.int-pre {
+  max-height: 14rem;
+  overflow: auto;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  background: var(--page);
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.int-scroll {
+  overflow-x: auto;
+}
+
+.int-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.int-table caption {
+  text-align: left;
+  padding-bottom: 0.25rem;
+  font-size: 0.8125rem;
+}
+
+.int-table th,
+.int-table td {
+  text-align: left;
+  padding: 0.3rem 0.45rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.int-subs {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}

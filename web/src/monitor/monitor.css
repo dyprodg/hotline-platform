@@ -1,0 +1,46 @@
+/* /monitor — Live Ops. Imported only by web/src/monitor/index.tsx. */
+.mon-shell { display: grid; gap: 1.25rem; }
+.mon-panel { border: 1px solid var(--line); background: var(--surface); padding: 0.75rem 1rem; overflow-x: auto; }
+.mon-panel h2 { margin: 0 0 0.5rem; font-size: 1rem; }
+.mon-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.mon-actions, .mon-bulk { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.mon-bulk { padding: 0.5rem; margin-bottom: 0.5rem; border: 1px solid var(--line-strong); background: var(--hover); }
+.mon-alert { margin: 0; padding: 0.5rem 0.75rem; border-left: 4px solid var(--accent); background: var(--surface); font-weight: 600; }
+.mon-notice { margin: 0; color: var(--ink); }
+.mon-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.5rem; }
+.mon-kpi { display: grid; gap: 0.125rem; padding: 0.5rem 0.75rem; border: 1px solid var(--line); background: var(--surface); font-size: 0.8125rem; }
+.mon-table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
+.mon-table caption { text-align: left; font-weight: 600; padding: 0.25rem 0; }
+.mon-table th, .mon-table td { padding: 0.25rem 0.5rem; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.mon-sel { background: var(--hover); }
+.mon-neg { color: var(--accent-ink); font-weight: 600; }
+.mon-pos { color: var(--good); font-weight: 600; }
+.mon-recent { list-style: none; margin: 0.5rem 0 0; padding: 0; font-size: 0.75rem; columns: 2; }
+.mon-recent-abandoned { color: var(--abandoned); }
+.mon-recent-wrapup { color: var(--answered); }
+.mon-dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 0.25rem 1rem; font-size: 0.8125rem; }
+.mon-dl dt { font-weight: 600; }
+.mon-dl dd { margin: 0; font-family: ui-monospace, monospace; word-break: break-all; }
+.mon-trace { font-size: 0.8125rem; padding-left: 1.25rem; }
+.mon-ok { font-weight: 600; }
+
+/* Routing tree (SVG): geometry in attributes, state in classes. */
+.mon-tree { display: block; min-width: 760px; }
+.mon-edge { fill: none; stroke: var(--line-strong); stroke-width: 1; opacity: 0.5; }
+.mon-edge-busy { stroke: var(--answered); stroke-width: 2; opacity: 0.9; }
+.mon-particle { fill: var(--answered); }
+.mon-node { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1.5; }
+.mon-node-ch { fill: var(--page); }
+.mon-heat-warm { stroke: var(--caution); stroke-width: 2.5; }
+.mon-heat-hot { stroke: var(--accent); stroke-width: 3; }
+.mon-emergency { stroke-dasharray: 5 3; stroke: var(--accent); }
+.mon-site { fill: var(--page); }
+.mon-down { stroke: var(--accent); stroke-dasharray: 4 3; fill: var(--hover); }
+.mon-label { fill: var(--ink); font-size: 12px; }
+.mon-small { font-size: 10.5px; }
+.mon-ring { fill: var(--surface); stroke-width: 3; stroke: var(--line-strong); cursor: pointer; }
+.mon-r-idle { stroke: var(--good); }
+.mon-r-interacting, .mon-r-alerting { stroke: var(--answered); fill: var(--answered); }
+.mon-r-acw { stroke: var(--caution); }
+.mon-r-not_responding { stroke: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .mon-particle { display: none; } }

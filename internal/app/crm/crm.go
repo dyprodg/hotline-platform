@@ -97,6 +97,7 @@ type Service struct {
 	roleplay  *omni.RoleplayStore
 	finops    *omni.FinOpsStore
 	voice     *voiceSessionStore
+	v4        *v4
 }
 
 // observer turns engine updates into metrics.
@@ -166,6 +167,9 @@ func New(cfg Config, log *slog.Logger, reg prometheus.Registerer, ready *platfor
 		finops:    omni.NewFinOpsStore(omniClock),
 		voice:     newVoiceSessionStore(),
 	}
+	if err := s.initV4(); err != nil {
+		return nil, err
+	}
 	s.tokens.reload(eng)
 	seq, head := eng.Head()
 	log.Info("crm state folded", "journal_seq", seq, "head", head, "mcp_tokens", s.tokens.count())
@@ -182,6 +186,7 @@ func (s *Service) Run(ctx context.Context) error {
 	check := time.NewTicker(chainCheck)
 	defer check.Stop()
 	defer func() { _ = s.journal.Close() }()
+	go s.runV4(ctx)
 	for {
 		select {
 		case <-ctx.Done():

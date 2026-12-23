@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -61,6 +64,14 @@ describe("Rail", () => {
     expect(report.getAttribute("aria-current")).toBe("page");
     // One tab stop: the current page.
     expect(within(nav).getAllByRole("link").filter((a) => a.tabIndex === 0)).toEqual([report]);
+  });
+
+  it("gives every page its own symbol from the sprite", () => {
+    const sprite = readFileSync(join(process.cwd(), "public/icons.svg"), "utf8");
+    const symbols = new Set([...sprite.matchAll(/<symbol id="([a-z-]+)"/g)].map((m) => m[1]));
+    const icons = ROUTES.map((r) => r.icon);
+    expect(icons.filter((i) => !symbols.has(i))).toEqual([]);
+    expect(new Set(icons).size).toBe(icons.length);
   });
 
   it("drops empty groups and walks the links with the arrow keys", () => {
