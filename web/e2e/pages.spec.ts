@@ -74,6 +74,27 @@ const PAGES: PageCase[] = [
     },
   },
   {
+    path: "/warroom",
+    heading: "Executive war room",
+    ready: (page) => expect(page.getByTestId("wr-ticker")).toHaveText(/^CHF /),
+    open: async (page) => {
+      // Walk one step of the chaos director and undo it: the server is shared.
+      await page.getByRole("button", { name: /^(Trigger|Restart)$/ }).click();
+      await expect(page.getByTestId("wr-narrate")).toBeVisible();
+      await page.getByRole("button", { name: "Reset" }).click();
+      await expect(page.getByTestId("wr-narrate")).toBeHidden();
+    },
+  },
+  {
+    path: "/twin",
+    heading: "Time machine · what-if fork",
+    ready: (page) => expect(page.getByRole("button", { name: "Fork and compare" })).toBeEnabled(),
+    open: async (page) => {
+      await page.getByRole("button", { name: "Fork and compare" }).click();
+      await expect(page.getByTestId("tw-saved")).toHaveText(/^CHF /);
+    },
+  },
+  {
     path: "/admin/users",
     heading: "Accounts and governance",
     ready: (page) => expect(page.getByTestId("role-matrix")).toBeVisible(),

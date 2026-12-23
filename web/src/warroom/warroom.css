@@ -1,0 +1,347 @@
+/* /warroom — imported only by web/src/warroom/index.tsx (own chunk).
+   Obsidian control-room tokens from tokens.css; no inline styles. */
+.wr-shell {
+  display: grid;
+  gap: var(--sp-4);
+  container-type: inline-size;
+}
+.wr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+}
+.wr-muted {
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+}
+.wr-num {
+  font-family: var(--font-mono);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.wr-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+}
+.wr-tile {
+  display: grid;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--edge-1);
+  border-radius: var(--r-2);
+  background: var(--bg-2);
+  border-top: 3px solid var(--edge-2);
+}
+.wr-tile dt {
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+}
+.wr-tile dd {
+  margin: 0;
+  font-size: var(--kpi-m);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-1);
+  line-height: 1.1;
+}
+.wr-tile .wr-sub {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.wr-tone-good {
+  border-top-color: var(--c-ok);
+}
+.wr-tone-warn {
+  border-top-color: var(--c-warn);
+}
+.wr-tone-bad {
+  border-top-color: var(--c-breach);
+}
+.wr-tone-bad dd {
+  color: var(--c-breach-ink);
+}
+
+.wr-panel {
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--edge-1);
+  border-radius: var(--r-2);
+  background: var(--bg-2);
+  min-width: 0;
+}
+.wr-scroll {
+  overflow-x: auto;
+}
+.wr-scroll:focus-visible {
+  outline: 2px solid var(--edge-focus);
+  outline-offset: 2px;
+}
+.wr-panel h2 {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-md);
+}
+.wr-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--sp-3);
+}
+.wr-brief ol {
+  margin: 0 0 var(--sp-3);
+  padding-left: 1.25rem;
+  display: grid;
+  gap: var(--sp-1);
+  color: var(--ink-1);
+}
+
+.wr-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(18rem, 2fr);
+  gap: var(--sp-4);
+  align-items: start;
+}
+.wr-side {
+  display: grid;
+  gap: var(--sp-4);
+}
+@container (max-width: 900px) {
+  .wr-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.wr-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  margin-top: var(--sp-3);
+}
+.wr-table caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: var(--sp-1);
+}
+.wr-table th,
+.wr-table td {
+  padding: var(--sp-1) var(--sp-2);
+  border-bottom: 1px solid var(--edge-1);
+  text-align: left;
+  vertical-align: top;
+}
+.wr-table thead th {
+  color: var(--ink-3);
+  font-weight: 600;
+  font-size: var(--fs-xs);
+}
+.wr-ticks {
+  list-style: none;
+  margin: var(--sp-3) 0 0;
+  padding: 0;
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  display: grid;
+  gap: 2px;
+}
+
+/* Map: geometry in attributes, state in classes. */
+.wr-map {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.wr-land {
+  fill: var(--bg-inset);
+  stroke: var(--edge-2);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.wr-arc {
+  fill: none;
+  stroke-linecap: round;
+}
+.wr-arc-policy {
+  stroke: var(--edge-2);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 6;
+}
+.wr-arc-language {
+  stroke: var(--c-ai);
+}
+.wr-arc-site {
+  stroke: var(--c-info);
+}
+.wr-arc-failover {
+  stroke: var(--c-breach);
+  stroke-dasharray: 10 7;
+  animation: wr-dash 1.2s linear infinite;
+}
+.wr-w1 {
+  stroke-width: 2;
+}
+.wr-w2 {
+  stroke-width: 3.5;
+}
+.wr-w3 {
+  stroke-width: 5;
+}
+.wr-w4 {
+  stroke-width: 7;
+}
+.wr-arc-label {
+  fill: var(--ink-2);
+  font-size: 18px;
+  text-anchor: middle;
+  font-family: var(--font-mono);
+  paint-order: stroke;
+  stroke: var(--bg-2);
+  stroke-width: 4px;
+}
+.wr-site circle {
+  fill: var(--c-ok-bg);
+  stroke: var(--c-ok);
+  stroke-width: 3;
+}
+.wr-site-strained circle {
+  fill: var(--c-warn-bg);
+  stroke: var(--c-warn);
+}
+.wr-site-down circle {
+  fill: var(--bg-3);
+  stroke: var(--ink-3);
+  stroke-dasharray: 5 4;
+}
+.wr-site-down text {
+  fill: var(--ink-3);
+}
+.wr-site-code {
+  fill: var(--ink-1);
+  font-size: 18px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+.wr-site-name {
+  fill: var(--ink-2);
+  font-size: 15px;
+  text-anchor: middle;
+}
+.wr-origin circle {
+  fill: var(--c-ai);
+}
+.wr-origin text {
+  fill: var(--ink-3);
+  font-size: 14px;
+}
+@keyframes wr-dash {
+  to {
+    stroke-dashoffset: -34;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wr-arc-failover {
+    animation: none;
+  }
+}
+
+.wr-legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+}
+.wr-key {
+  display: inline-block;
+  width: 1.5rem;
+  height: 0;
+  border-top: 3px solid;
+  vertical-align: middle;
+  margin-right: var(--sp-1);
+}
+.wr-key-language {
+  border-color: var(--c-ai);
+}
+.wr-key-site {
+  border-color: var(--c-info);
+}
+.wr-key-failover {
+  border-color: var(--c-breach);
+  border-top-style: dashed;
+}
+
+/* Chaos director stepper. */
+.wr-steps {
+  list-style: none;
+  margin: var(--sp-3) 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-1);
+  counter-reset: none;
+}
+.wr-step {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-1);
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+.wr-step-n {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  border: 1px solid var(--edge-2);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  flex: none;
+}
+.wr-step-done {
+  color: var(--ink-2);
+}
+.wr-step-done .wr-step-n {
+  background: var(--c-ok-bg);
+  border-color: var(--c-ok);
+}
+.wr-step-now {
+  color: var(--ink-1);
+  background: var(--c-breach-bg);
+  font-weight: 600;
+}
+.wr-step-now .wr-step-n {
+  background: var(--c-breach);
+  border-color: var(--c-breach);
+  color: var(--ink-inv);
+}
+.wr-narrate {
+  margin: 0 0 var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--c-breach);
+  background: var(--bg-3);
+  font-size: var(--fs-sm);
+}
+
+/* Kiosk: the screen on the wall. */
+.wr-kiosk {
+  font-size: 1.15rem;
+}
+.wr-kiosk .wr-tile dd:not(.wr-sub) {
+  font-size: var(--kpi-xl);
+}
+.wr-kiosk .wr-panel h2 {
+  font-size: var(--fs-lg);
+}
+.wr-kiosk .wr-brief ol {
+  font-size: 1.25rem;
+}

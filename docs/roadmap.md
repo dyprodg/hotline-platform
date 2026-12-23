@@ -174,6 +174,24 @@ equal light theme. Slices 1, 2, 4 and 6 of the v4.5 UI spec, plus the
 | v4 pages in the rail: `/monitor` (Operations), `/adherence` (Planning), `/routing` and `/flows` (Automation), `/integrations` (Admin), each with its own symbol in `/icons.svg` | 🔨 in review | `test/shell.test.tsx`: `gives every page its own symbol from the sprite` (every icon exists, none twice) and the group order; `scripts/budget.ts` shell JS ≤ 18 kB gz |
 | Desk and WFM on container-query grids (slice 5), v4 pages restyled on panels and tokens (slice 7), remaining page CSS on panels and tokens (slice 8) | ⬜ open | — |
 
+## Stage v4.5 Wave H: Flex showpieces
+
+Routes added: `/warroom` (*Executive war room*, Operations) and `/twin`
+(*Time machine*, Planning); the agent copilot sits in `/workspace`. All
+contracts and customers are synthetic, nothing leaves the process (the
+ticketing fault goes to the in-process mock), the copilot is rule-based and
+costs 0 CHF. Signalling stays SIP + Q.850 (no ISDN). No new Go or npm
+dependency; no `style=` attribute.
+
+| Item | Status | How it is tested |
+| --- | --- | --- |
+| Deterministic time travel in `internal/acd/replay.go`: event-sourced `Scenario` (seed, staff, queues, arrival script, scripted changes), `Checkpoint` with a state fingerprint, `Fork` into independent engines, what-ifs `ring_expand` (Ring-Routing tweak), `add_agents`, `overflow` (donor queue behind an emergency ring), `RunTwin` side by side with SL, abandon, AHT and B2B SLA credits (`SLAContract`, pure `Accrue` with credit ladder and cap) | 🔨 in review | `replay_test.go`: `TestReplayForkDeterministic` (identical checkpoints, four concurrent baseline forks bit-identical, what-if diverges, same arrivals in both futures), `TestTwinComparisonComputesCHFSaved`, `TestAccrueLadderAndCap` (`-race`) |
+| `GET /v1/warroom/snapshot`: SL, abandon rate, caller mood, penalty risk in CHF per synthetic contract as a ticker that only rises within a Zurich day, three-sentence rule-based briefing (root cause, breaching contracts, recommendation with the last twin delta), ZH/BE/GE/TI status and spillover flows (language RM→DE, site FR GE→BE, failover) | 🔨 in review | `mod_warroom_test.go`: `TestWarRoomSLAPenaltyTicker` |
+| `POST /v1/chaos/scenario` 7-step guided «Glasfaserschnitt Zürich-Altstetten» (trigger / step / reset): surge ×3, call wave, outage announcement (emergency), ticketing mock 503, Zürich site down (SIP 503 / Q.850 38, failover to Bern), B2B credits, rewind link into `/twin`; reset restores site, demand, emergency and mock | 🔨 in review | `TestChaosZurichFiberCutSteps` (roles, every step's effect, briefing names the cause, 409 after step 7, clean reset) |
+| `POST /v1/twin/run`: scripted fiber-cut morning of the seed contact center (09:00–11:00, cut at 09:42), rewind 0..90 min, horizon 10..60 min, supervisor / admin / WFM / product roles | 🔨 in review | `TestTwinRunEndpoint` (deterministic, every strategy improves SL with identical arrivals, briefing cache) |
+| `POST /v1/copilot/suggest`: trilingual DE/FR/IT lexicon, sentiment -1..1, markers with evidence, next-best action with reasons, policy refs and a script line in the caller's language, two wrap-up codes of `/workspace`; open to anonymous visitors like Call Lab | 🔨 in review | `TestCopilotTrilingualSuggestions` |
+| Pages `/warroom` (tiles, ticker, briefing, Swiss SVG map with arcs and dashed failover, chaos stepper, kiosk mode), `/twin` (rewind slider, strategies, two SVG curves, delta table with CHF saved, fingerprint proof), desk copilot (thermometer, NBA card, one-click wrap-ups); one lazy chunk each | 🔨 in review | Vitest `warroom.test.tsx`, `twin.test.tsx`, `copilot.test.tsx` (each asserts no `[style]`), Playwright `pages.spec.ts` for `/warroom` and `/twin` (axe light and dark, desktop and 375 px, no overflow); `scripts/budget.ts`: shell JS 17986 B of 18000 B gz, shell CSS 8779 B of 9000 B gz |
+
 ## Stage v5: HelvetiaTel storefront & customer login (`/helvetiatel`, `/portal/login`)
 
 HelvetiaTel AG is fictional. Every storefront and portal page carries the

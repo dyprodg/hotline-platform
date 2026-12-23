@@ -63,6 +63,7 @@ func (s *Service) APIHandler() http.Handler {
 	s.routesArena(mux)
 	s.routesV4(mux)
 	s.routesStorefront(mux)
+	s.routesWarRoom(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, api.ErrNotFound, "no such route")
 	})
@@ -444,6 +445,7 @@ func (s *Service) reset(w http.ResponseWriter, r *http.Request) {
 	s.finops.Reset()
 	s.voice.reset()
 	s.shop.reset()
+	s.chaosReset()
 	s.log.Info("demo reset", "seq", en.Seq)
 	writeJSON(w, http.StatusOK, en)
 }

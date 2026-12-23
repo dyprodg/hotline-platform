@@ -1,0 +1,190 @@
+/* /twin — imported only by web/src/twin/index.tsx (own chunk). No inline styles. */
+.tw-shell {
+  display: grid;
+  gap: var(--sp-4);
+  container-type: inline-size;
+}
+.tw-muted {
+  display: block;
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+.tw-controls {
+  display: grid;
+  grid-template-columns: minmax(16rem, 1fr) minmax(18rem, 2fr) auto auto;
+  gap: var(--sp-4);
+  align-items: end;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--edge-1);
+  border-radius: var(--r-2);
+  background: var(--bg-2);
+}
+@container (max-width: 960px) {
+  .tw-controls {
+    grid-template-columns: 1fr;
+  }
+}
+.tw-controls label {
+  display: grid;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+}
+.tw-slider input {
+  width: 100%;
+  accent-color: var(--c-info);
+}
+.tw-strategies {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tw-strategies legend {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  margin-bottom: var(--sp-1);
+}
+.tw-controls .tw-strategy {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: flex-start;
+  padding: var(--sp-2);
+  border: 1px solid var(--edge-1);
+  border-radius: var(--r-1);
+  cursor: pointer;
+}
+.tw-controls .tw-strategy-on {
+  border-color: var(--c-info);
+  background: var(--c-info-bg);
+}
+.tw-controls .tw-strategy-on .tw-muted {
+  color: var(--ink-2);
+}
+.tw-proof {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+}
+.tw-proof code {
+  font-family: var(--font-mono);
+}
+
+.tw-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+@container (max-width: 760px) {
+  .tw-sides {
+    grid-template-columns: 1fr;
+  }
+}
+.tw-panel {
+  min-width: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--edge-1);
+  border-radius: var(--r-2);
+  background: var(--bg-2);
+  border-top: 3px solid var(--ink-3);
+}
+.tw-panel-fork {
+  border-top-color: var(--c-info);
+}
+.tw-panel h2 {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-md);
+}
+.tw-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--bg-inset);
+  border-radius: var(--r-1);
+}
+.tw-target {
+  stroke: var(--c-warn);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+.tw-axis {
+  fill: var(--ink-3);
+  font-size: 10px;
+  text-anchor: end;
+}
+.tw-axis-left {
+  text-anchor: start;
+}
+.tw-line {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.tw-line-base {
+  stroke: var(--ink-2);
+}
+.tw-line-fork {
+  stroke: var(--c-info);
+}
+.tw-line-ghost {
+  stroke: var(--edge-2);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 4;
+}
+.tw-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+  gap: var(--sp-2);
+  margin: var(--sp-3) 0 0;
+}
+.tw-kpis dt {
+  font-size: var(--fs-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+}
+.tw-kpis dd {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tw-delta {
+  border-collapse: collapse;
+  min-width: min(100%, 28rem);
+  font-size: var(--fs-sm);
+}
+.tw-delta caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: var(--sp-1);
+}
+.tw-delta th,
+.tw-delta td {
+  padding: var(--sp-1) var(--sp-3);
+  border-bottom: 1px solid var(--edge-1);
+  text-align: left;
+}
+.tw-delta td {
+  font-family: var(--font-mono);
+  text-align: right;
+}
+.tw-good {
+  color: var(--c-ok);
+  font-weight: 700;
+}
+.tw-bad {
+  color: var(--c-breach-ink);
+  font-weight: 700;
+}
+.tw-saved th,
+.tw-saved td {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+.tw-saved td {
+  color: var(--c-ok);
+}
