@@ -399,6 +399,12 @@ func RoleFrom(ctx context.Context) api.PlatformRole { return principalFrom(ctx).
 // public paths need no session.
 var public = map[string]bool{"/login": true, "/login.css": true, "/favicon.svg": true, "/robots.txt": true}
 
+// publicAsset reports the built code and icons the public storefront needs
+// (customer_auth.go). They hold no data: the source is public anyway.
+func publicAsset(p string) bool {
+	return strings.HasPrefix(p, "/assets/") || p == "/icons.svg"
+}
+
 // Wrap requires a session for everything next serves, except the login
 // itself and the few files the login page needs.
 func (a *Auth) Wrap(next http.Handler) http.Handler {
@@ -423,7 +429,7 @@ func (a *Auth) Wrap(next http.Handler) http.Handler {
 		case p == "/api/v1/login" || p == "/api/v1/logout" || p == "/login" || p == "/login.css":
 			mux.ServeHTTP(w, r)
 			return
-		case public[p] && (r.Method == http.MethodGet || r.Method == http.MethodHead):
+		case (public[p] || publicAsset(p)) && (r.Method == http.MethodGet || r.Method == http.MethodHead):
 			next.ServeHTTP(w, r)
 			return
 		}

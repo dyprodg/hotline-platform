@@ -131,8 +131,13 @@ func (s static) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	s.serve(w, r, a, webCSP)
+}
+
+// serve sends one file of the index under a content security policy.
+func (s static) serve(w http.ResponseWriter, r *http.Request, a asset, csp string) {
 	h := w.Header()
-	h.Set("Content-Security-Policy", webCSP)
+	h.Set("Content-Security-Policy", csp)
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	h.Set("Permissions-Policy", "camera=(), geolocation=(), microphone=(self)")

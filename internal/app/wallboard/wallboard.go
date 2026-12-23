@@ -53,6 +53,11 @@ type Config struct {
 	ElevenLabsAgentL2ID         string
 	ElevenLabsCallerAgentID     string
 	ElevenLabsWebhookSecretFile string
+	// CustomerSessionKeyFile signs customer sessions of the storefront realm
+	// (customer_auth.go); CustomerPreviousSessionKeyFile still verifies the
+	// sessions of the key before a rotation. Empty: a random key per process.
+	CustomerSessionKeyFile         string
+	CustomerPreviousSessionKeyFile string
 }
 
 // FromEnv reads the configuration.
@@ -64,19 +69,21 @@ func FromEnv(c *platform.Config) Config {
 		}
 	}
 	return Config{
-		KPIAddr:                     c.String("KPI_ADDR", "kpi-service:9090"),
-		AllowedOrigins:              origins,
-		MaxClients:                  500,
-		PushInterval:                c.Duration("PUSH_INTERVAL", time.Second),
-		WebDir:                      c.String("WEB_DIR", "/web"),
-		Auth:                        authFromEnv(c),
-		CRMAddr:                     c.String("CRM_ADDR", ""),
-		PrometheusURL:               c.String("PROMETHEUS_URL", ""),
-		ElevenLabsAPIKeyFile:        c.String("ELEVENLABS_API_KEY_FILE", ""),
-		ElevenLabsAgentL1ID:         c.String("ELEVENLABS_AGENT_L1_ID", defaultElevenLabsAgentL1ID),
-		ElevenLabsAgentL2ID:         c.String("ELEVENLABS_AGENT_L2_ID", defaultElevenLabsAgentL2ID),
-		ElevenLabsCallerAgentID:     c.String("ELEVENLABS_AGENT_CALLER_ID", defaultElevenLabsCallerAgentID),
-		ElevenLabsWebhookSecretFile: c.String("ELEVENLABS_WEBHOOK_SECRET_FILE", ""),
+		KPIAddr:                        c.String("KPI_ADDR", "kpi-service:9090"),
+		AllowedOrigins:                 origins,
+		MaxClients:                     500,
+		PushInterval:                   c.Duration("PUSH_INTERVAL", time.Second),
+		WebDir:                         c.String("WEB_DIR", "/web"),
+		Auth:                           authFromEnv(c),
+		CRMAddr:                        c.String("CRM_ADDR", ""),
+		PrometheusURL:                  c.String("PROMETHEUS_URL", ""),
+		ElevenLabsAPIKeyFile:           c.String("ELEVENLABS_API_KEY_FILE", ""),
+		ElevenLabsAgentL1ID:            c.String("ELEVENLABS_AGENT_L1_ID", defaultElevenLabsAgentL1ID),
+		ElevenLabsAgentL2ID:            c.String("ELEVENLABS_AGENT_L2_ID", defaultElevenLabsAgentL2ID),
+		ElevenLabsCallerAgentID:        c.String("ELEVENLABS_AGENT_CALLER_ID", defaultElevenLabsCallerAgentID),
+		ElevenLabsWebhookSecretFile:    c.String("ELEVENLABS_WEBHOOK_SECRET_FILE", ""),
+		CustomerSessionKeyFile:         c.String("CUSTOMER_SESSION_KEY_FILE", ""),
+		CustomerPreviousSessionKeyFile: c.String("CUSTOMER_PREVIOUS_SESSION_KEY_FILE", ""),
 	}
 }
 
@@ -86,7 +93,8 @@ type Service struct {
 	log          *slog.Logger
 	ready        *platform.Ready
 	web          static
-	auth         *Auth        // nil: no login
+	auth         *Auth // nil: no login
+	customer     *customerRealm
 	mon          *promMonitor // nil: no Prometheus configured
 	voiceClient  *http.Client
 	voiceBaseURL string
@@ -130,6 +138,9 @@ func New(cfg Config, log *slog.Logger, reg prometheus.Registerer, ready *platfor
 		return nil, err
 	}
 	s.auth = auth
+	if s.customer, err = newCustomerRealm(cfg, log, reg); err != nil {
+		return nil, err
+	}
 	if s.auth != nil && cfg.ElevenLabsWebhookSecretFile != "" {
 		s.auth.allowVoiceWebhook = true
 	}
@@ -235,6 +246,8 @@ func (s *Service) Handler() http.Handler {
 	if s.auth != nil {
 		h = s.auth.Wrap(h)
 	}
+	// The customer realm comes first and never reaches the staff realm.
+	h = s.wrapCustomer(h)
 	return s.count(s.secure(h))
 }
 
