@@ -153,6 +153,29 @@ func newCustomerRealm(cfg Config, log *slog.Logger, reg prometheus.Registerer) (
 		}
 	}
 	if len(c.keys) == 0 {
+		// Derive a domain-separated key from AUTH_SESSION_KEY_FILE when no
+		// dedicated CUSTOMER_SESSION_KEY_FILE is mounted, so multiple replicas
+		// share the same customer signing key without reusing the staff key.
+		for i, file := range []string{cfg.Auth.SessionKeyFile, cfg.Auth.PreviousSessionKeyFile} {
+			if file == "" {
+				continue
+			}
+			staffKey, err := readKey(file)
+			switch {
+			case i == 1 && (errors.Is(err, fs.ErrNotExist) || errors.Is(err, errEmptyKey)):
+			case err != nil:
+				if i == 0 {
+					log.Warn("AUTH_SESSION_KEY_FILE unreadable for customer key derivation", "err", err)
+				}
+			default:
+				c.keys = append(c.keys, deriveCustomerKey(staffKey))
+			}
+		}
+		if len(c.keys) > 0 {
+			log.Info("CUSTOMER_SESSION_KEY_FILE not set: derived domain-separated customer session key from AUTH_SESSION_KEY_FILE")
+		}
+	}
+	if len(c.keys) == 0 {
 		// No key configured (local stack, CI): a random one for this
 		// process. Customers sign in again after a restart; nothing breaks.
 		key := make([]byte, 32)
@@ -163,6 +186,12 @@ func newCustomerRealm(cfg Config, log *slog.Logger, reg prometheus.Registerer) (
 		log.Warn("CUSTOMER_SESSION_KEY_FILE not set: customer sessions use a random key of this process")
 	}
 	return c, nil
+}
+
+func deriveCustomerKey(staffKey []byte) []byte {
+	m := hmac.New(sha256.New, staffKey)
+	m.Write([]byte("hotline-customer-session-v1"))
+	return m.Sum(nil)
 }
 
 func (c *customerRealm) cookieName() string {
