@@ -11,6 +11,8 @@ import "./wallboard/wallboard.css";
 // The public storefront and the customer portal (v5) are their own chunk:
 // the control room's shell never renders there.
 if (/^\/(helvetiatel|portal\/(login|konto))/.test(location.pathname)) void import("./shop/boot.tsx");
+// The public deploy board: its own chunk as well.
+else if (location.pathname === "/deploy") void import("./deploy/boot.tsx");
 else {
   // Before the first paint, so a chosen theme never flashes the other one.
   applyTheme(kioskAsked());

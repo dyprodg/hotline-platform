@@ -418,6 +418,11 @@ func (a *Auth) Wrap(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// The deploy board is public; its webhook is signed (deploy.go).
+		if deployPublicRequest(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		if err := a.csrf.Check(r); err != nil {
 			if r.URL.Path == "/api/v1/login" {
 				a.logins.WithLabelValues("cross_origin").Inc()

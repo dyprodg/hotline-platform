@@ -167,8 +167,9 @@ describe("storefront page", () => {
     await waitFor(() => expect(screen.getByTestId("region-TI").textContent).toContain("Störung"));
     const quote = calls.find((c) => c.url === "/api/v1/shop/quote");
     expect(quote?.body).toEqual({ products: ["mobile_plus_5g", "fiber_10g", "tv_plus_4k"] });
-    // Only the customer realm's APIs, never the staff API.
-    expect(calls.every((c) => c.url.startsWith("/api/v1/shop/"))).toBe(true);
+    // Only the customer realm's APIs and the public deploy board (rollout
+    // toast), never the staff API.
+    expect(calls.every((c) => c.url.startsWith("/api/v1/shop/") || c.url === "/api/v1/deploy/status")).toBe(true);
     expect(availability(STATUS)).toBeLessThan(availability(null));
   });
 
