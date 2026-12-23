@@ -32,6 +32,9 @@ linters:
     gosec:
       excludes:
         - G404 # math/rand is intended: the simulation must be reproducible from a seed
+    misspell:
+      ignore-rules:
+        - restauration # Restauration de la République, a Geneva public holiday
   exclusions:
     rules:
       - path: _test\.go

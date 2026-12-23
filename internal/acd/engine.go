@@ -43,6 +43,7 @@ type Engine struct {
 	acwUntil         map[string]time.Time
 	idempotency      map[string]api.CommandResult
 	ixRequiredSkills map[string][]string
+	real             *realism
 }
 
 // New constructs a deterministic Engine with injected clock, seeded RNG, and opsbus.Bus.
@@ -88,6 +89,9 @@ func New(opts Options) *Engine {
 	}
 	for k, v := range opts.PreferredHistory {
 		e.preferred[k] = v
+	}
+	if opts.Realism != nil {
+		e.real = newRealism(*opts.Realism, opts.Seed)
 	}
 	heap.Init(&e.heap)
 	return e
@@ -177,7 +181,12 @@ func (e *Engine) SetPreferredAgent(customerID, agentID string, servedAt time.Tim
 func (e *Engine) Enqueue(req EnqueueRequest) api.Interaction {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	ix, events := e.enqueueLocked(req)
+	e.bus.Publish(events...)
+	return *cloneInteraction(ix)
+}
 
+func (e *Engine) enqueueLocked(req EnqueueRequest) (*api.Interaction, []api.OpsEvent) {
 	now := e.nowLocked()
 	id := req.ID
 	if id == "" {
@@ -234,11 +243,12 @@ func (e *Engine) Enqueue(req EnqueueRequest) api.Interaction {
 		},
 	}
 
+	if e.real != nil {
+		e.realOnEnqueueLocked(ix, req, now)
+	}
 	e.scheduleRingExpansionsLocked(ix, now)
 	events = append(events, e.routeAllLocked(now)...)
-	e.bus.Publish(events...)
-
-	return *cloneInteraction(ix)
+	return ix, events
 }
 
 // AdvanceBy advances the internal simulation clock by d and processes all due
@@ -352,9 +362,14 @@ func (e *Engine) handleEventLocked(ev scheduledEvent) []api.OpsEvent {
 		if acwSec <= 0 {
 			acwSec = e.defaultACW
 		}
+		acwScheduled := false
 		if acwSec > 0 && a.Presence == api.PresenceOnQueue && len(a.Interactions) == 0 {
 			e.acwUntil[a.ID] = ev.at.Add(time.Duration(acwSec) * time.Second)
 			e.pushEventLocked(ev.at.Add(time.Duration(acwSec)*time.Second), evACWEnd, "", a.ID, 0)
+			acwScheduled = true
+		}
+		if e.real != nil {
+			events = append(events, e.realOnCompleteLocked(ix, a, ev.at, acwScheduled)...)
 		}
 		e.refreshAgentRoutingLocked(a)
 		events = append(events,
@@ -374,6 +389,9 @@ func (e *Engine) handleEventLocked(ev scheduledEvent) []api.OpsEvent {
 		)
 		events = append(events, e.routeAllLocked(ev.at)...)
 
+	case evAbandon, evRepeatCall:
+		events = append(events, e.realHandleEventLocked(ev)...)
+
 	case evACWEnd:
 		a, ok := e.agents[ev.agentID]
 		if !ok {
@@ -386,6 +404,9 @@ func (e *Engine) handleEventLocked(ev scheduledEvent) []api.OpsEvent {
 		delete(e.acwUntil, a.ID)
 		a.Since = ev.at
 		e.refreshAgentRoutingLocked(a)
+		if e.real != nil {
+			events = append(events, e.realOnACWEndLocked(a, ev.at)...)
+		}
 		events = append(events, api.OpsEvent{
 			Kind:     api.EventAgentStateChanged,
 			ID:       a.ID,
@@ -430,7 +451,11 @@ func (e *Engine) routeAllLocked(now time.Time) []api.OpsEvent {
 	for _, ix := range queued {
 		spec := e.queueSpec(ix.VQID)
 		res := e.selectAgentLocked(ix, spec, now)
-		ix.Trace = append(ix.Trace, res.decisions...)
+		if e.real != nil {
+			ix.Trace = appendDedupedDecisions(ix.Trace, res.decisions)
+		} else {
+			ix.Trace = append(ix.Trace, res.decisions...)
+		}
 		if res.agent == nil {
 			continue
 		}
@@ -455,6 +480,9 @@ func (e *Engine) routeAllLocked(now time.Time) []api.OpsEvent {
 			e.scheduleCompletionLocked(ix, a, now)
 		}
 		e.refreshAgentRoutingLocked(a)
+		if e.real != nil {
+			e.realOnAssignLocked(ix, a, now, waitedMs)
+		}
 
 		events = append(events,
 			api.OpsEvent{
@@ -550,9 +578,10 @@ func (e *Engine) refreshAgentRoutingLocked(a *api.Agent) {
 		if !ok {
 			continue
 		}
-		if ix.State == api.StateConnected {
+		switch ix.State {
+		case api.StateConnected:
 			hasConnected = true
-		} else if ix.State == api.StateAlerting {
+		case api.StateAlerting:
 			hasAlerting = true
 		}
 	}
@@ -706,11 +735,15 @@ func (e *Engine) Snapshot() api.Snapshot {
 			}
 		}
 		heat := math.Min(1.0, float64(waiting)/10.0+float64(longestWait)/120000.0)
+		slPct := 80.0
+		if e.real != nil {
+			slPct = e.real.serviceLevel(q)
+		}
 		qStats = append(qStats, api.QueueStats{
 			VQID:          q,
 			Waiting:       waiting,
 			LongestWaitMs: longestWait,
-			SLPct:         80.0,
+			SLPct:         slPct,
 			Heat:          round2(heat),
 			ActiveAgents:  active,
 			IdleAgents:    idle,

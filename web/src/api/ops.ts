@@ -233,7 +233,7 @@ export interface Snapshot {
 }
 
 export interface OpsStreamOptions {
-  /** Base stream URL. Defaults to `/api/v1/crm/v1/ops/stream`. */
+  /** Base stream URL. Defaults to `/api/v1/crm/ops/stream`. */
   url?: string;
   /** Optional topic filter list. Omit for all topics. */
   topics?: OpsTopic[];
@@ -255,7 +255,7 @@ export interface OpsStreamHandle {
  * Wave E2 will attach state reducers and reconnect backoff on top of it.
  */
 export function connectOpsStream(options: OpsStreamOptions): OpsStreamHandle {
-  const baseUrl = options.url ?? "/api/v1/crm/v1/ops/stream";
+  const baseUrl = options.url ?? "/api/v1/crm/ops/stream";
   const params = new URLSearchParams();
   if (options.topics && options.topics.length > 0) {
     params.set("topics", options.topics.join(","));

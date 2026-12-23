@@ -61,6 +61,7 @@ func (s *Service) APIHandler() http.Handler {
 	s.routesWFM(mux)
 	s.routesInbox(mux)
 	s.routesArena(mux)
+	s.routesV4(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, api.ErrNotFound, "no such route")
 	})

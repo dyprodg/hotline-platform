@@ -10,6 +10,9 @@ const (
 	evComplete
 	evACWEnd
 	evPreferredFallback
+	// Realism events (G0); appended so existing kinds keep their numbers.
+	evAbandon
+	evRepeatCall
 )
 
 type scheduledEvent struct {

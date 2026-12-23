@@ -20,7 +20,7 @@ const (
 	AuthBearer                  AuthType = "bearer"
 	AuthAPIKey                  AuthType = "api_key"
 	AuthBasic                   AuthType = "basic"
-	AuthOAuth2ClientCredentials AuthType = "oauth2_client_credentials"
+	AuthOAuth2ClientCredentials AuthType = "oauth2_client_credentials" //nolint:gosec // G101: an auth type name, not a credential
 	AuthHMAC                    AuthType = "hmac"
 )
 

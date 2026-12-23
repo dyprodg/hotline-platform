@@ -187,6 +187,7 @@ func ValidPlatformRole(s string) bool {
 var Routes = []string{
 	"/", "/wallboard", "/flow", "/crm", "/catalog", "/queues", "/agents", "/call-lab",
 	"/report", "/wfm", "/inbox", "/portal", "/workspace", "/voice", "/finops", "/admin/users",
+	"/monitor", "/routing", "/flows", "/integrations", "/adherence",
 }
 
 // roleRoutes are the pages of each role besides the administrator, who sees
@@ -194,10 +195,11 @@ var Routes = []string{
 var roleRoutes = map[PlatformRole][]string{
 	PlatformRoleAgentL1:        {"/", "/wallboard", "/flow", "/crm", "/catalog", "/call-lab", "/inbox", "/portal", "/workspace", "/voice"},
 	PlatformRoleAgentL2:        {"/", "/wallboard", "/flow", "/crm", "/catalog", "/queues", "/call-lab", "/inbox", "/portal", "/workspace", "/voice"},
-	PlatformRoleWFMPlanner:     {"/", "/wallboard", "/flow", "/queues", "/agents", "/report", "/wfm", "/finops"},
+	PlatformRoleWFMPlanner:     {"/", "/wallboard", "/flow", "/queues", "/agents", "/report", "/wfm", "/finops", "/monitor", "/adherence"},
 	PlatformRoleProductManager: {"/", "/wallboard", "/flow", "/crm", "/catalog", "/report", "/portal", "/finops"},
 	PlatformRoleSupervisor: {"/", "/wallboard", "/flow", "/crm", "/catalog", "/queues", "/agents", "/call-lab",
-		"/report", "/wfm", "/inbox", "/portal", "/workspace", "/voice", "/finops"},
+		"/report", "/wfm", "/inbox", "/portal", "/workspace", "/voice", "/finops",
+		"/monitor", "/routing", "/flows", "/integrations", "/adherence"},
 }
 
 // AllowedRoutesFor lists the front-end pages a role may open, in navigation

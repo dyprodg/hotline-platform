@@ -224,11 +224,12 @@ func RenderBody(tmpl string, vars map[string]any) (string, error) {
 
 		ch := tmpl[i]
 		out.WriteByte(ch)
-		if escaped {
+		switch {
+		case escaped:
 			escaped = false
-		} else if ch == '\\' && inString {
+		case ch == '\\' && inString:
 			escaped = true
-		} else if ch == '"' {
+		case ch == '"':
 			inString = !inString
 		}
 		i++

@@ -1,0 +1,249 @@
+/* /adherence — imported only by web/src/adherence/index.tsx (own chunk). */
+
+.adh-shell {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.adh-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.adh-toolbar label,
+.adh-form label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.adh-form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.adh-form label:not(.adh-check) {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.adh-mode {
+  font-size: 0.8125rem;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--line);
+}
+
+.adh-muted {
+  color: var(--ink);
+  opacity: 0.7;
+  font-size: 0.875rem;
+}
+
+.adh-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.adh-kpis div {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.adh-kpis dt {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.adh-kpis dd {
+  margin: 0.25rem 0 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.adh-table-wrap {
+  overflow-x: auto;
+}
+
+.adh-rollup {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.adh-rollup caption {
+  text-align: left;
+  font-weight: 700;
+  padding-bottom: 0.25rem;
+}
+
+.adh-rollup th,
+.adh-rollup td {
+  text-align: left;
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.adh-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.adh-hatch-line {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.adh-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+}
+
+.adh-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.adh-swatch {
+  display: inline-block;
+  width: 0.9rem;
+  height: 0.9rem;
+  border: 1px solid var(--line-strong);
+}
+
+.adh-swatch-dev {
+  background: repeating-linear-gradient(45deg, var(--accent) 0 2px, transparent 2px 5px);
+}
+
+.adh-agents {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.adh-agent {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.adh-agent-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.9rem;
+  margin-bottom: 0.4rem;
+}
+
+.adh-num {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875rem;
+}
+
+.adh-timeline {
+  display: block;
+  width: 100%;
+  height: 3.25rem;
+}
+
+.adh-plan,
+.adh-actual {
+  stroke: var(--surface);
+  stroke-width: 0.5;
+}
+
+.adh-act-on_queue,
+.adh-act-written,
+.adh-pres-ON_QUEUE {
+  fill: var(--answered);
+  background: var(--answered);
+}
+
+.adh-act-break,
+.adh-act-lunch,
+.adh-pres-BREAK,
+.adh-pres-MEAL {
+  fill: var(--caution);
+  background: var(--caution);
+}
+
+.adh-act-training,
+.adh-act-meeting,
+.adh-pres-TRAINING,
+.adh-pres-MEETING {
+  fill: var(--good);
+  background: var(--good);
+}
+
+.adh-act-none,
+.adh-pres-OFFLINE,
+.adh-pres-OFF_QUEUE,
+.adh-pres-AVAILABLE {
+  fill: var(--line);
+  background: var(--line);
+}
+
+.adh-dev {
+  stroke: var(--accent);
+  stroke-width: 1;
+  opacity: 0.85;
+}
+
+.adh-dev-excused {
+  opacity: 0.3;
+}
+
+.adh-tick line {
+  stroke: var(--line-strong);
+  stroke-width: 0.5;
+}
+
+.adh-tick text {
+  font-size: 9px;
+  fill: var(--ink);
+}
+
+.adh-exceptions,
+.adh-adjust ul {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.adh-exceptions li,
+.adh-adjust li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.adh-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .adh-dev {
+    transition: opacity 0.2s;
+  }
+}

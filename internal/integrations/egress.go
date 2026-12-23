@@ -200,7 +200,7 @@ func (g *EgressGuard) CheckURL(rawURL string) error {
 	}
 
 	scheme := strings.ToLower(u.Scheme)
-	if scheme != "https" && !(g.AllowHTTP && scheme == "http") {
+	if scheme != "https" && (!g.AllowHTTP || scheme != "http") {
 		return fmt.Errorf("%w: scheme %q not allowed", ErrInvalidURL, u.Scheme)
 	}
 

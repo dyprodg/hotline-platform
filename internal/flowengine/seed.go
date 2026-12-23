@@ -120,9 +120,9 @@ func SeedInboundMain() api.FlowDocument {
 func SeedReferences() References {
 	return References{
 		Queues: map[string]bool{
-			"VQ_FIBER_TECH_DE":   true,
-			"VQ_MOBILE_BILL_DE":  true,
-			"VQ_WRITTEN_DE":      true,
+			"VQ_FIBER_TECH_DE":  true,
+			"VQ_MOBILE_BILL_DE": true,
+			"VQ_WRITTEN_DE":     true,
 		},
 		Skills: map[string]bool{
 			"fiber":   true,

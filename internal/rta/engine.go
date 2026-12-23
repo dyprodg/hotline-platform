@@ -126,7 +126,7 @@ func (e *Engine) RecordActual(agentID string, slice ActualSlice) error {
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	list := append(e.actual[agentID], slice)
+	list := append(append([]ActualSlice(nil), e.actual[agentID]...), slice)
 	sort.Slice(list, func(i, j int) bool {
 		return list[i].Start.Before(list[j].Start)
 	})

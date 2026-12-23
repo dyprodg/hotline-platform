@@ -26,14 +26,14 @@ func approxEqual(a, b, tol float64) bool {
 
 func TestAdherenceFormula(t *testing.T) {
 	tests := []struct {
-		name         string
-		scheduled    int64
-		outOfAdh     int64
-		excused      int64
-		schedProd    int64
-		actProd      int64
-		wantAdhPct   float64
-		wantConfPct  float64
+		name        string
+		scheduled   int64
+		outOfAdh    int64
+		excused     int64
+		schedProd   int64
+		actProd     int64
+		wantAdhPct  float64
+		wantConfPct float64
 	}{
 		{
 			name:        "perfect day",

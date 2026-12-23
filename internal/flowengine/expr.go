@@ -10,9 +10,9 @@ import (
 
 // Safety bounds for the hand-written expression parser and template interpolator.
 const (
-	MaxExprLength = 1024
-	MaxExprDepth  = 16
-	MaxExprTokens = 128
+	MaxExprLength  = 1024
+	MaxExprDepth   = 16
+	MaxExprTokens  = 128
 	MaxTemplateLen = 4096
 )
 
@@ -181,14 +181,12 @@ func tokenize(input string) ([]token, error) {
 				seenDot := false
 				for i < n {
 					c := input[i]
-					if isASCIIDigit(c) {
-						i++
-					} else if c == '.' && !seenDot {
+					if c == '.' && !seenDot {
 						seenDot = true
-						i++
-					} else {
+					} else if !isASCIIDigit(c) {
 						break
 					}
+					i++
 				}
 				raw := input[start:i]
 				num, err := strconv.ParseFloat(raw, 64)
@@ -276,7 +274,7 @@ type literalExpr struct {
 }
 
 func (l literalExpr) eval(_ map[string]any) (any, error) { return l.val, nil }
-func (l literalExpr) collectVars(_ *[]string)          {}
+func (l literalExpr) collectVars(_ *[]string)            {}
 
 type listExpr struct {
 	items []Expr

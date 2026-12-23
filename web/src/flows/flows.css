@@ -1,0 +1,41 @@
+/* /flows — Flow Studio. Imported only by web/src/flows/index.tsx. */
+.fls { display: grid; gap: 1rem; }
+.fls-grid { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr) minmax(16rem, 22rem); gap: 1rem; align-items: start; }
+@media (max-width: 70rem) { .fls-grid { grid-template-columns: 1fr; } }
+.fls-side, .fls-main { display: grid; gap: 0.75rem; min-width: 0; }
+.fls-side h2, .fls-panel h2 { font-size: 0.9375rem; margin: 0; }
+.fls-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+.fls-item { display: grid; width: 100%; text-align: left; padding: 0.4rem 0.6rem; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; }
+.fls-item:hover { background: var(--hover); }
+.fls-item-on { border-color: var(--accent); }
+.fls-dim { color: var(--ink); opacity: 0.7; font-size: 0.8125rem; }
+.fls-version { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; font-size: 0.8125rem; }
+.fls-toolbar, .fls-row, .fls-add { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }
+.fls-notice { margin: 0; padding: 0.5rem 0.75rem; border-left: 4px solid var(--good); background: var(--surface); }
+.fls-canvas { width: 100%; height: auto; min-height: 18rem; border: 1px solid var(--line); background: var(--page); touch-action: none; user-select: none; }
+.fls-edge path { fill: none; stroke: var(--line-strong); stroke-width: 1.5; }
+.fls-edge text { font-size: 10px; fill: var(--ink); opacity: 0.65; }
+.fls-edge-hot path { stroke: var(--accent); stroke-width: 2.5; }
+.fls-arrowhead { fill: var(--line-strong); }
+.fls-node { cursor: grab; }
+.fls-node rect { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1.5; }
+.fls-node-id { font-size: 12px; font-weight: 700; fill: var(--ink); }
+.fls-node-type { font-size: 11px; fill: var(--ink); opacity: 0.75; }
+.fls-node-start rect { stroke: var(--good); }
+.fls-node-sel rect { stroke: var(--accent); stroke-width: 3; }
+.fls-node-vis rect { fill: var(--hover); }
+.fls-node-cur rect { stroke: var(--accent-ink); stroke-width: 3; stroke-dasharray: 6 3; }
+.fls-node-bad rect { stroke: var(--caution); stroke-width: 3; }
+.fls-issues { margin: 0; padding-left: 1.25rem; color: var(--ink); font-size: 0.8125rem; border-left: 4px solid var(--caution); }
+.fls-nodelist ul { list-style: none; padding: 0; display: grid; gap: 0.25rem; }
+.fls-li { padding: 0.15rem 0.25rem; }
+.fls-li-sel { outline: 2px solid var(--accent); }
+.fls-panel { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--line); background: var(--surface); }
+.fls-form { display: grid; gap: 0.5rem; }
+.fls-field { display: grid; gap: 0.2rem; font-size: 0.8125rem; }
+.fls-field textarea { font-family: ui-monospace, monospace; font-size: 0.75rem; }
+.fls-dtmf { width: 6rem; }
+.fls-steps { margin: 0; padding-left: 1.25rem; display: grid; gap: 0.4rem; font-size: 0.8125rem; }
+.fls-action { border-left: 3px solid var(--good); padding-left: 0.4rem; word-break: break-word; }
+.fls-diff { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 0.75rem; margin: 0; font-size: 0.8125rem; }
+.fls-diff dd { margin: 0; }

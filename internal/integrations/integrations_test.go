@@ -110,7 +110,11 @@ func TestNonMockHostBlocked(t *testing.T) {
 
 	// Also verify MockResponder itself refuses non-mock hosts.
 	req, _ := http.NewRequest(http.MethodGet, "https://example.org/", nil)
-	if _, err := mock.RoundTrip(req); !errors.Is(err, ErrNonMockHost) {
+	resp, err := mock.RoundTrip(req)
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+	if !errors.Is(err, ErrNonMockHost) {
 		t.Fatalf("direct RoundTrip expected ErrNonMockHost, got %v", err)
 	}
 

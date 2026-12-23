@@ -160,6 +160,10 @@ type Options struct {
 	PredictiveMetrics map[string]AgentMetrics
 	// PreferredHistory optionally seeds customerID -> last agent affinity.
 	PreferredHistory map[string]PreferredRecord
+	// Realism enables caller patience and abandonment, wrap-up codes,
+	// synthetic SIP/Q.850 signalling and multi-site language spillover. Nil
+	// keeps the engine frictionless and its event stream unchanged.
+	Realism *RealismConfig
 }
 
 // PreferredRecord tracks the last agent who served a customer.

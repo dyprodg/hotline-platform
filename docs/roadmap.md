@@ -143,3 +143,18 @@ Routes added: `/catalog` (*Catalog studio*), `/admin/users` (*Accounts and gover
 | Customer onboarding with live Swiss PLZ fibre availability check (`/v1/coverage`), master data editing & rural address move warnings, unified Customer 360 timeline | 🔨 in progress (Wave A) | Go `-race` tests (`customers.go`, `coverage.go`, `timeline.go`); `/crm` Vitest & Playwright + axe E2E tests |
 | Full contract lifecycle (ordinary/extraordinary/provider cancellation, calculated effective date & ETF, retention saves, lifecycle clock ticker terminating contracts, deprovisioning devices & issuing final settlement invoices) | 🔨 in progress (Wave A) | Go `-race` tests (`lifecycle.go`, `v3_test.go`); `/crm` lifecycle ticker Vitest & Playwright E2E tests |
 | Itemised Swiss billing (8.1% MWST, 27-digit QR reference, printable Swiss QR-Bill dialog, `qr_bill`/`lsv`/`card`/`twint` payments, 5-stage dunning escalation, line items, manual invoices) & 19 MCP tools | 🔨 in progress (Wave A) | Go `-race` tests (`billing.go`, MCP golden tests); `/crm` billing & QR-Bill Vitest + Playwright + axe E2E tests; shell chunk `≤ 18 kB gz`, Lighthouse 100/100/100/90+ |
+
+## Stage 12: v4 live control room (Waves E0–F merged into Wave G)
+
+Routes added: `/monitor` (*Live operations*), `/routing` (*Routing hub*),
+`/flows` (*Flow Studio*), `/integrations` (*API docking, mock only*),
+`/adherence` (*Real-time adherence*). Engines: `internal/acd`, `internal/opsbus`,
+`internal/routingcfg`, `internal/flowengine`, `internal/integrations`,
+`internal/rta` (ADRs 0009–0011), wired in `internal/app/crm/mod_*.go`.
+
+| Item | Status | How it is tested |
+| --- | --- | --- |
+| Merge of the six engine branches (`feat/v4-e0-contracts`, `-e1-acd`, `-e3-routing`, `-f1-flows`, `-f2-integrations`, `-f3-adherence`) with lint clean-ups | 🔨 in progress (Wave G) | All engine tests under `go test -race ./...`; `golangci-lint` 0 issues |
+| G0 realism in `internal/acd` (opt-in `Options.Realism`): caller patience and `interaction.abandoned`, repeat callers, wrap-up codes with ACW duration (`call.wrapup`), synthetic All-IP SIP/Q.850 metadata (no ISDN), ZH/BE/GE/TI sites with language spillover (RM → DE, FR → Biel/Bienne), site outage | 🔨 in progress (Wave G) | `realism_test.go`: `TestAbandonEmitsEventWithSIP487`, `TestAbandonCancelledOnAssign`, `TestAbandonRateRisesWithWait`, `TestWrapUpRecordedOnCallEnd`, `TestSIPLegCausesConsistent`, `TestRomanshSpillsToGerman`, `TestFrenchSpillsFromGenevaToBiel`, `TestSiteDownDropsCallsAndSpills`, `TestRepeatCallerLinksOriginal`, `TestRealismIsDeterministic`, `TestRealismOffKeepsStream` |
+| Wiring: `GET /v1/ops/stream` (hello, snapshot, deltas, `Last-Event-ID` resume), `/v1/acd/*` (snapshot, commands with `dry_run=1` Erlang-C preview, trace, chaos), `/v1/routing/*`, `/v1/flows/*`, `/v1/integrations/*` (mock only), `/v1/rta/*` (named by default, `?pseudonymize=1`) | 🔨 in progress (Wave G) | `mod_v4_test.go`: `TestV4OpsStreamSnapshotDeltaAndResume`, `TestV4CommandsDryRunAndRoles`, `TestV4ChaosSiteDown`, `TestV4RoutingPublishAndEmergency`, `TestV4FlowsRoundTripPublishDebug`, `TestV4IntegrationsMockOnly`, `TestV4AdherenceNamedByDefault`, `TestV4ACDSnapshotIsAliveAndRealistic` |
+| Five CSP-safe pages (no `style=`, no new dependencies, one lazy chunk each) | 🔨 in progress (Wave G) | Vitest: `monitor.test.tsx`, `routing.test.tsx`, `flows.test.tsx`, `integrations.test.tsx`, `adherence.test.tsx`; `scripts/budget.ts` (shell ≤ 18 kB gz) |

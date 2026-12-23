@@ -51,7 +51,7 @@ func (e *Engine) Apply(cmd api.Command) api.CommandResult {
 	case api.CmdInteractionTransfer:
 		events = e.cmdInteractionTransferLocked(cmd, &res)
 	case api.CmdInteractionSetPrio:
-		events = e.cmdInteractionSetPrioLocked(cmd, &res)
+		e.cmdInteractionSetPrioLocked(cmd, &res)
 	case api.CmdInteractionEnd:
 		events = e.cmdInteractionEndLocked(cmd, &res)
 	case api.CmdSupervisionStart:
@@ -421,16 +421,16 @@ func (e *Engine) cmdInteractionTransferLocked(cmd api.Command, res *api.CommandR
 	return events
 }
 
-func (e *Engine) cmdInteractionSetPrioLocked(cmd api.Command, res *api.CommandResult) []api.OpsEvent {
+func (e *Engine) cmdInteractionSetPrioLocked(cmd api.Command, res *api.CommandResult) {
 	ix, ok := e.interactions[cmd.InteractionID]
 	if !ok {
 		res.Rejected = append(res.Rejected, api.Rejection{ID: cmd.InteractionID, Code: "not_found", Message: "interaction not found"})
-		return nil
+		return
 	}
 	prio, ok := argInt(cmd.Args, "priority", "base_priority")
 	if !ok {
 		res.Rejected = append(res.Rejected, api.Rejection{ID: ix.ID, Code: "invalid_args", Message: "priority is required"})
-		return nil
+		return
 	}
 	ix.BasePriority = prio
 	ix.Trace = append(ix.Trace, api.Decision{
@@ -440,7 +440,6 @@ func (e *Engine) cmdInteractionSetPrioLocked(cmd api.Command, res *api.CommandRe
 		Reason:    fmt.Sprintf("priority set to %d by supervisor", prio),
 	})
 	res.Applied = append(res.Applied, ix.ID)
-	return nil
 }
 
 func (e *Engine) cmdInteractionEndLocked(cmd api.Command, res *api.CommandResult) []api.OpsEvent {
@@ -468,6 +467,9 @@ func (e *Engine) cmdInteractionEndLocked(cmd api.Command, res *api.CommandResult
 		e.preferred[ix.CustomerID] = PreferredRecord{AgentID: ix.AgentID, ServedAt: now}
 	}
 	ix.State = api.StateEnded
+	if e.real != nil {
+		e.realOnSupervisorEndLocked(ix)
+	}
 	ix.Trace = append(ix.Trace, api.Decision{
 		Timestamp: now,
 		Ring:      ix.Ring,
