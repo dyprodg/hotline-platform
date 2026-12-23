@@ -714,7 +714,9 @@ func (s *FinOpsStore) ListCalls(limit int) []CallCostRecord {
 	if limit <= 0 {
 		limit = defaultListLen
 	}
-	limit = min(limit, maxListLen)
+	if limit < 0 || limit > maxListLen {
+		limit = maxListLen
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	sorted := slices.Clone(s.calls)
