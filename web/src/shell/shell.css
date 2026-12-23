@@ -1,13 +1,16 @@
 /* The frame of every page: rail, topbar, canvas. No max-width: the screen
    belongs to the data, edge to edge on 1440, 1920 and 2560 px. Only the
-   canvas scrolls; rail and topbar stand still without position: fixed. The
+   canvas scrolls; rail, topbar and footer stand still without position:
+   fixed. The footer is a row of its own, outside the scroller: inside it,
+   it sat at the bottom of a short page (the loading note of a lazy route)
+   and jumped below the fold once the page arrived, a layout shift. The
    canvas is a size container, so pages answer to their own width (rail open
    or closed), not to the viewport. */
 .app {
   display: grid;
   grid-template-columns: var(--rail-w) minmax(0, 1fr);
-  grid-template-rows: var(--topbar-h) minmax(0, 1fr);
-  grid-template-areas: "rail top" "rail main";
+  grid-template-rows: var(--topbar-h) minmax(0, 1fr) auto;
+  grid-template-areas: "rail top" "rail main" "rail foot";
   block-size: 100vh;
   block-size: 100dvh;
   background: var(--bg-0);
@@ -410,25 +413,23 @@ span.pill {
 .app-main {
   grid-area: main;
   container: canvas / inline-size;
-  display: grid;
-  grid-template-rows: 1fr auto;
   min-inline-size: 0;
   overflow: auto;
 }
 
 .canvas {
   min-inline-size: 0;
-  padding: var(--pad) var(--pad) 0;
+  padding: var(--pad);
 }
 
 .canvas-foot {
+  grid-area: foot;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 0 1.5rem;
   min-block-size: var(--foot-h);
-  margin-block-start: var(--pad);
   padding: 0.25rem var(--pad);
   box-shadow: inset 0 1px 0 var(--edge-1);
   color: var(--ink-3);
@@ -463,17 +464,13 @@ span.pill {
   display: none;
 }
 
-.app[data-kiosk] .canvas {
-  padding-block-end: var(--pad);
-}
-
 /* A phone: the rail becomes a row of icons under the topbar. */
 @media (max-width: 40rem) {
   .app,
   .app[data-rail] {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: var(--topbar-h) auto minmax(0, 1fr);
-    grid-template-areas: "top" "rail" "main";
+    grid-template-rows: var(--topbar-h) auto minmax(0, 1fr) auto;
+    grid-template-areas: "top" "rail" "main" "foot";
   }
   .rail {
     flex-direction: row;

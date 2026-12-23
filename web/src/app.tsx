@@ -123,11 +123,12 @@ export function App() {
         <div class="canvas">
           <Page key={route.path + search} route={route} blocked={!open && !waitingSession} waiting={waitingSession} />
         </div>
-        <footer class="canvas-foot">
-          <p>All data is synthetic. HelvetiaTel AG does not exist.</p>
-          <a href="https://github.com/dyprodg/hotline-platform">Source code</a>
-        </footer>
       </main>
+      {/* A row of the shell, not of the scroller: page height never moves it. */}
+      <footer class="canvas-foot">
+        <p>All data is synthetic. HelvetiaTel AG does not exist.</p>
+        <a href="https://github.com/dyprodg/hotline-platform">Source code</a>
+      </footer>
       {switching && palette && <palette.Palette routes={routes} onClose={() => setSwitching(false)} />}
     </div>
   );
