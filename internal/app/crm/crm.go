@@ -23,6 +23,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/dyprodg/hotline-platform/internal/edu"
 	"github.com/dyprodg/hotline-platform/internal/omni"
 	"github.com/dyprodg/hotline-platform/internal/platform"
 	"github.com/dyprodg/hotline-platform/internal/telco"
@@ -113,6 +114,7 @@ type Service struct {
 	shop      *storefront
 	warroom   *warroomModule
 	autoRes   *omni.AutoResolveStore
+	edu       *eduModule
 }
 
 // observer turns engine updates into metrics.
@@ -184,6 +186,7 @@ func New(cfg Config, log *slog.Logger, reg prometheus.Registerer, ready *platfor
 		shop:      newStorefront(),
 		warroom:   newWarroomModule(),
 		autoRes:   omni.NewAutoResolveStore(omniClock),
+		edu:       newEduModule(cfg.Clock),
 	}
 	if err := s.initV4(); err != nil {
 		return nil, err
@@ -261,6 +264,9 @@ func limitBody(next http.Handler) http.Handler {
 		limit := int64(maxBody)
 		if r.URL.Path == "/v1/internal/voice/webhook" || r.URL.Path == "/v1/finops/webhook/simulate" {
 			limit = 1 << 20
+		}
+		if eduPackRequest(r.URL.Path) {
+			limit = edu.MaxPackBytes
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)

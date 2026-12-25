@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -34,6 +35,15 @@ var pages = []string{
 	// v4.5 flex showpieces
 	"/warroom", "/twin",
 }
+
+// eduPages are the pages of the edu suite. They need a session like every
+// page, but they are a site of their own (web/src/edu): the shell does not
+// list them, so they are not part of a role's allowed routes. Every role may
+// practise; crm-service decides who may edit training packs.
+var eduPages = []string{"/edu", "/edu/desk", "/edu/quests", "/edu/studio"}
+
+// staffPage reports a page behind the login.
+func staffPage(p string) bool { return slices.Contains(pages, p) || slices.Contains(eduPages, p) }
 
 // encodings are the precompressed variants the web build writes next to a
 // file, best first.
@@ -106,7 +116,7 @@ func loadStatic(dir string) (static, error) {
 		return nil, fmt.Errorf("web directory: %w", err)
 	}
 	if index, ok := out["/index.html"]; ok {
-		for _, p := range pages {
+		for _, p := range slices.Concat(pages, eduPages) {
 			out[p] = index
 		}
 		delete(out, "/index.html")

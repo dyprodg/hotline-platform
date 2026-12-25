@@ -24,6 +24,12 @@ State on 2026-12-22, after Stages 1 through 10 (pull requests #1–#4, #6–#8,
 | v5 (storefront) | HelvetiaTel storefront `/helvetiatel` and isolated customer login `/portal/login` (own session realm, demo accounts C-1001…C-1030, simulated checkout into CRM/inbox, public status, QR-bill portal); see `docs/roadmap.md` Stage v5 | branch `feat/v5-storefront-portal` |
 | Wave A (Stage 11) | Multi-user Argon2id accounts & 6-role RBAC + Admin View-As (`/admin/users`), editable Product/Kombi/Retention/Price-Announcement Catalog Studio (`/catalog`), Customer Onboarding + live Swiss PLZ coverage + Address Move warnings, Contract Lifecycle (Cancel/Retain/Ticker), Swiss QR-Bill Billing & Dunning (`/crm`), 19 MCP tools, `Cmd+K` quick switcher, `crm-service` 256Mi limit | branch `feat/v3-wave-a-backend` |
 
+In review: Stage v6, the Agent Edu Suite (`/edu`, `/edu/desk`, `/edu/quests`,
+`/edu/studio`; `internal/edu`, `internal/app/crm/mod_edu.go`, `web/src/edu/`,
+[specification](edu-pack-spec.md)). Practising and authoring are writes, so a
+stack without login and with `crmService.publicWrites: false`, like `orion`
+today, shows the pages read-only.
+
 Repository protection (`protect-main`) was updated via `scripts/repo-settings.sh`
 and enforces all nine required checks (`Lint`, `Test`, `Scenarios`, `Security`,
 `Container`, `Kubernetes`, `AWS`, `Web`, `Analyze Go`) plus linear history.

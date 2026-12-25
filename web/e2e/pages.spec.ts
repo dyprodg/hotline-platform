@@ -99,6 +99,39 @@ const PAGES: PageCase[] = [
     heading: "Accounts and governance",
     ready: (page) => expect(page.getByTestId("role-matrix")).toBeVisible(),
   },
+  // The edu suite, a site of its own (edu.spec.ts plays a call).
+  {
+    path: "/edu",
+    heading: "Practise the hard calls before they are real",
+    ready: (page) => expect(page.getByTestId("edu-kpis")).toContainText(/XP\s*0/),
+  },
+  {
+    path: "/edu/desk?scenario=scn_tv_box_reset",
+    heading: "Practice Desk",
+    ready: (page) => expect(page.getByRole("button", { name: "Answer the call" })).toBeVisible(),
+    open: async (page) => {
+      await page.getByRole("button", { name: "Answer the call" }).click();
+      await page.getByLabel("Your reply").fill("?");
+      await page.keyboard.press("Enter");
+      await expect(page.getByText("Tip:")).toBeVisible();
+    },
+  },
+  {
+    path: "/edu/quests",
+    heading: "Catalog Quests",
+    ready: (page) => expect(page.getByText("Locked", { exact: true }).first()).toBeVisible(),
+  },
+  {
+    path: "/edu/studio",
+    heading: "Authoring Studio",
+    ready: (page) => expect(page.getByText("No issues. The pack can be saved.")).toBeVisible(),
+    open: async (page) => {
+      await page.getByRole("button", { name: "Scenarios" }).click();
+      await page.getByRole("button", { name: /scn_tv_box_reset/ }).click();
+      await expect(page.getByRole("button", { name: "Duplicate" })).toBeVisible();
+      await expect(page.getByText("No issues. The pack can be saved.")).toBeVisible();
+    },
+  },
 ];
 
 test.beforeEach(async ({ request }) => {

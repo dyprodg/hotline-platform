@@ -9,12 +9,15 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/dyprodg/hotline-platform/internal/edu"
 	"github.com/dyprodg/hotline-platform/internal/telco/api"
 )
 
 const (
-	crmPrefix     = "/api/v1/crm"
-	crmMaxBody    = 64 << 10
+	crmPrefix  = "/api/v1/crm"
+	crmMaxBody = 64 << 10
+	// eduMaxBody is for whole training packs (edu.MaxPackBytes).
+	eduMaxBody    = edu.MaxPackBytes
 	userHeader    = "X-Hotline-User"
 	personaHeader = "X-Hotline-Persona"
 	// roleHeader carries the platform role of the signed-in account and
@@ -123,11 +126,15 @@ func (s *Service) crmProxy() http.Handler {
 			jsonError(w, http.StatusNotFound, "not found")
 			return
 		}
-		if r.ContentLength > crmMaxBody {
+		limit := int64(crmMaxBody)
+		if strings.HasPrefix(r.URL.Path, crmPrefix+"/edu/packs") {
+			limit = eduMaxBody
+		}
+		if r.ContentLength > limit {
 			jsonError(w, http.StatusRequestEntityTooLarge, "request body too large")
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, crmMaxBody)
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		proxy.ServeHTTP(w, r)
 	})
 }
