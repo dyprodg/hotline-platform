@@ -534,6 +534,56 @@
 .edu-pause .edu-note {
   flex-basis: 100%;
 }
+.edu-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+.edu-voice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 3.5rem;
+  padding: var(--sp-2) var(--sp-4);
+  border: 1px solid var(--edge-2);
+  border-radius: var(--r-3);
+  background: var(--bg-2);
+  --voice: var(--ink-3);
+}
+.edu-voice > i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--voice);
+}
+.edu-voice > button {
+  margin-left: auto;
+}
+.edu-voice[data-state="listening"] {
+  --voice: var(--c-ok);
+}
+.edu-voice[data-state="speaking"] {
+  --voice: var(--c-ai);
+}
+.edu-voice[data-state="hold"] {
+  --voice: var(--c-info);
+}
+.edu-voice[data-state="muted"] {
+  --voice: var(--c-breach);
+}
+.edu-voice:is([data-state="connecting"], [data-state="speaking"], [data-hearing="true"]) > i {
+  animation: edu-pulse 1.2s var(--ease-out) infinite;
+}
+@keyframes edu-pulse {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--voice) 70%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 12px transparent;
+  }
+}
 .edu-call-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
@@ -1045,6 +1095,9 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .edu-voice > i {
+    animation: none !important;
+  }
   .edu-bar i,
   .edu-btn,
   .edu-launch a {

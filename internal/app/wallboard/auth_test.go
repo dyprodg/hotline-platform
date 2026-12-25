@@ -611,6 +611,17 @@ func TestEduPagesNeedASession(t *testing.T) {
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Content-Security-Policy"), "style-src 'self'") {
 			t.Errorf("%s with a session = %d %q", path, rec.Code, rec.Header().Get("Content-Security-Policy"))
 		}
+		// Live voice on /edu/desk: the microphone and the ElevenLabs socket,
+		// without inline styles or blob: and data: workers.
+		csp := rec.Header().Get("Content-Security-Policy")
+		for _, want := range []string{"connect-src 'self' wss://api.elevenlabs.io;", "worker-src 'self';", "style-src 'self';"} {
+			if !strings.Contains(csp, want) {
+				t.Errorf("%s: policy %q lacks %q", path, csp, want)
+			}
+		}
+		if got := rec.Header().Get("Permissions-Policy"); got != "camera=(), geolocation=(), microphone=(self)" {
+			t.Errorf("%s: Permissions-Policy = %q", path, got)
+		}
 		if next := path + "?scenario=scn_1"; safeNext(next) != next {
 			t.Errorf("the login does not return to %s", next)
 		}

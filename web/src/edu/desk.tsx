@@ -1,6 +1,7 @@
-// /edu/desk: a practice call. Pick a scenario, answer the scripted caller,
-// pause to learn while the clock stands still, resume with a hint card and
-// get a score that explains itself.
+// /edu/desk: a practice call. Pick a scenario, answer the scripted caller in
+// writing or speak with an AI caller, pause to learn while the clock stands
+// still, resume with a hint card and get a score that explains itself. The
+// score comes from the same engine in both modes.
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import {
@@ -21,8 +22,10 @@ import {
   tx,
 } from "./api.ts";
 import { Link } from "./link.tsx";
+import { callerBrief, type Line, type Mode, ModeSwitch, settles, VoiceBar } from "./live.tsx";
 import { ModulePlayer } from "./module.tsx";
 import { Bar, Chip, type Ctx, Failure, LEVEL_LABEL, messageOf, Panel, Rewards, TEMPER_LABEL } from "./ui.tsx";
+import { type EndReason, ElevenLabsVoiceClient, VoiceError, type VoiceStatus } from "./voice.ts";
 
 const LANG_LABEL: Record<Lang, string> = { de: "DE · Deutsch", fr: "FR · Français", it: "IT · Italiano", en: "EN · English" };
 
@@ -31,6 +34,17 @@ const ACTION_NOTE: Record<ActionResult, string> = {
   out_of_order: "blocked: a step before it is missing",
   forbidden: "blocked: not allowed in this call",
 };
+
+const VOICE_END: Record<EndReason, string> = {
+  remote: "The voice call has ended.",
+  limit: "The voice budget for this call is used up.",
+  mic: "The microphone was disconnected.",
+};
+const GO_ON = "The call goes on as Text-Sim (0 CHF).";
+/** Time for the last words of the caller once the call is over. */
+const GOODBYE_MS = 12_000;
+/** The longest reply the engine takes. */
+const MAX_REPLY = 2000;
 
 export function clock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -64,6 +78,8 @@ export function Desk(ctx: Ctx) {
   const [delta, setDelta] = useState<Delta | null>(null);
   const [restoring, setRestoring] = useState(() => recall(key, tabStorage) !== "");
   const [error, setError] = useState("");
+  // Costs money, so it is never remembered: a reload starts in Text-Sim.
+  const [mode, setMode] = useState<Mode>("text");
 
   const show = (session: PracticeSession) => {
     remember(key, session.id, tabStorage);
@@ -100,16 +116,18 @@ export function Desk(ctx: Ctx) {
     <>
       <header class="edu-title">
         <h1>Practice Desk</h1>
-        <p>Simulated inbound calls. The caller is scripted, so the same steps always give the same score.</p>
+        <p>Simulated inbound calls, in writing or with your voice. The same steps always give the same score.</p>
       </header>
       <Failure error={error} />
       {restoring && <p role="status">Loading your call…</p>}
-      {!restoring && !(live && scenario) && <Picker {...ctx} onStart={show} />}
+      {!restoring && !(live && scenario) && <Picker {...ctx} mode={mode} onMode={setMode} onStart={show} />}
       {live && scenario && live.session.state !== "finished" && (
         <Call
           pack={pack}
           scenario={scenario}
           live={live}
+          mode={mode}
+          onMode={setMode}
           onSession={show}
           onLearned={() => void refresh()}
           onFinish={(session, d) => {
@@ -126,7 +144,12 @@ export function Desk(ctx: Ctx) {
   );
 }
 
-function Picker({ pack, lang, learner, progress, onStart }: Ctx & { onStart: (session: PracticeSession) => void }) {
+interface ModeProps {
+  mode: Mode;
+  onMode: (mode: Mode) => void;
+}
+
+function Picker({ pack, lang, learner, progress, mode, onMode, onStart }: Ctx & ModeProps & { onStart: (session: PracticeSession) => void }) {
   const [picked, setPicked] = useState(() => {
     const asked = new URLSearchParams(location.search).get("scenario");
     return (pack.scenarios.find((s) => s.id === asked) ?? pack.scenarios[0])?.id ?? "";
@@ -236,6 +259,7 @@ function Picker({ pack, lang, learner, progress, onStart }: Ctx & { onStart: (se
               ? "A boss call has a fixed difficulty."
               : "Difficulty changes how fast the caller loses patience and the target time, never the grading."}
           </p>
+          <ModeSwitch mode={mode} onMode={onMode} />
           <Failure error={error} />
           {locked(scenario) ? (
             <p class="edu-lock">
@@ -252,7 +276,7 @@ function Picker({ pack, lang, learner, progress, onStart }: Ctx & { onStart: (se
   );
 }
 
-function Call(props: {
+function Call(props: ModeProps & {
   pack: Pack;
   scenario: Scenario;
   live: Live;
@@ -260,7 +284,7 @@ function Call(props: {
   onLearned: () => void;
   onFinish: (session: PracticeSession, delta: Delta) => void;
 }) {
-  const { pack, scenario, live, onSession } = props;
+  const { pack, scenario, live, mode, onSession } = props;
   const { session } = live;
   const lang = session.language;
   const seconds = useCallTime(session, live.received);
@@ -279,9 +303,123 @@ function Call(props: {
   const log = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
 
+  const [lines, setLines] = useState<Line[]>(session.transcript);
+  const [voice, setVoice] = useState<VoiceStatus | null>(null);
+  const [notice, setNotice] = useState("");
+  const client = useRef<ElevenLabsVoiceClient | null>(null);
+  /** What was said since the last graded step. */
+  const said = useRef("");
+  /** Graded steps run one after the other. */
+  const steps = useRef<Promise<void>>(Promise.resolve());
+  // Voice events arrive between renders and must see the newest state.
+  const now = useRef({ session, seconds, lines });
+  now.current = { session, seconds, lines };
+
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [session.transcript.length, paused]);
+  }, [lines, paused]);
+
+  const add = (line: Omit<Line, "at_second">) => setLines((all) => [...all, { ...line, at_second: now.current.seconds }]);
+  const adopt = (next: PracticeSession) => {
+    now.current.session = next;
+    onSession(next);
+  };
+
+  const hangUp = () => {
+    client.current?.disconnect();
+    client.current = null;
+    setVoice(null);
+  };
+
+  const connect = async () => {
+    if (client.current) return;
+    setNotice("");
+    setError("");
+    const back = (message: string) => {
+      client.current = null;
+      setVoice(null);
+      setNotice(`${message} ${GO_ON}`);
+      props.onMode("text");
+    };
+    const next: ElevenLabsVoiceClient = new ElevenLabsVoiceClient({
+      authorize: eduApi.voice,
+      ...callerBrief(pack, scenario, now.current.session, now.current.lines),
+      onStatus: (status) => client.current === next && setVoice(status),
+      onTranscript: (speaker, text) => {
+        add({ speaker, text });
+        if (speaker === "agent") void hear(text);
+      },
+      onCorrection: (text) =>
+        setLines((all) => {
+          const at = all.findLastIndex((l) => l.speaker === "caller");
+          return at < 0 ? all : all.with(at, { ...all[at]!, text });
+        }),
+      onEnd: (reason, whilePaused) => {
+        // On hold the caller may drop out; resuming calls back.
+        if (reason === "remote" && (whilePaused || now.current.session.call_ended)) {
+          client.current = null;
+          setVoice(null);
+        } else {
+          back(VOICE_END[reason]);
+        }
+      },
+    });
+    client.current = next;
+    try {
+      await next.connect();
+      // The AI caller opens the call itself.
+      if (now.current.session.transcript.length === 1) setLines((all) => (all.length === 1 ? [] : all));
+    } catch (err) {
+      if (client.current !== next || (err instanceof VoiceError && err.code === "cancelled")) return;
+      back(messageOf(err));
+    }
+  };
+
+  useEffect(() => {
+    if (mode !== "live") return;
+    setAction(""); // a click runs an action here, nothing stays picked
+    if (!paused && !session.call_ended) void connect();
+    return hangUp;
+  }, [mode]);
+
+  useEffect(() => {
+    if (!session.call_ended || !client.current) return;
+    const timer = setTimeout(hangUp, GOODBYE_MS);
+    return () => clearTimeout(timer);
+  }, [session.call_ended]);
+
+  /** Grades what was said, with an action or once it completes the step. */
+  const step = (code: string): Promise<void> => {
+    const work = steps.current.then(async () => {
+      const { session: before } = now.current;
+      if (before.state !== "active" || before.call_ended) return;
+      if (!code && !settles(scenario, before, said.current)) return;
+      const text = said.current;
+      said.current = "";
+      try {
+        const result = await eduApi.turn(before.id, text.slice(-MAX_REPLY).trim(), code);
+        setHint(result.hint ?? "");
+        if (code) add({ speaker: "agent", text: "", action_code: code });
+        adopt(result.session);
+        const done = result.action_result ? `The agent used "${label(code)}" in the system: ${ACTION_NOTE[result.action_result]}. ` : "";
+        const next = result.session.call_ended
+          ? result.session.end_reason === "resolved"
+            ? " Your request is resolved now. Say thank you and goodbye."
+            : " You have lost your patience. Say so in one sentence and hang up."
+          : "";
+        client.current?.sendContext(`${done}Say in your own words: "${result.caller_reply}"${next}`);
+      } catch (err) {
+        said.current = `${text} ${said.current}`;
+        throw err;
+      }
+    });
+    steps.current = work.catch(() => {});
+    return work;
+  };
+  const hear = (text: string) => {
+    said.current = `${said.current} ${text}`.trim();
+    return step("").catch((err: unknown) => setError(messageOf(err)));
+  };
 
   const run = async (work: () => Promise<void>) => {
     if (busy) return;
@@ -299,23 +437,58 @@ function Call(props: {
   const send = (event?: Event) => {
     event?.preventDefault();
     if (!reply.trim() && !action) return;
+    if (mode === "live") {
+      const text = reply.trim();
+      client.current?.sendText(text);
+      add({ speaker: "agent", text });
+      setReply("");
+      void hear(text);
+      return;
+    }
     void run(async () => {
       const result = await eduApi.turn(session.id, reply, action);
       setHint(result.hint ?? "");
       setReply("");
       setAction("");
-      onSession(result.session);
+      setLines((all) => [...all, ...result.session.transcript.slice(session.transcript.length)]);
+      adopt(result.session);
       field.current?.focus();
     });
   };
   const pause = () =>
     void run(async () => {
       setLearned(false);
-      onSession(await eduApi.pause(session.id, lesson));
+      // Silence first: the lesson must not reach the caller.
+      client.current?.sendContext("The agent has put you on hold. Wait in silence and stay on the line.");
+      client.current?.setPaused(true);
+      try {
+        await steps.current;
+        adopt(await eduApi.pause(session.id, lesson));
+      } catch (err) {
+        client.current?.setPaused(false);
+        throw err;
+      }
     });
-  const resume = () => void run(async () => onSession(await eduApi.resume(session.id)));
+  const resume = () =>
+    void run(async () => {
+      adopt(await eduApi.resume(session.id));
+      if (mode !== "live") return;
+      if (client.current) {
+        client.current.setPaused(false);
+        client.current.sendContext("The agent is back on the line. Go on where you left off.");
+      } else {
+        void connect();
+      }
+    });
   const finish = () =>
     void run(async () => {
+      hangUp();
+      await steps.current;
+      if (said.current && !now.current.session.call_ended) {
+        // Good wording counts even when its step was never completed.
+        await eduApi.turn(session.id, said.current.slice(-MAX_REPLY).trim(), "").catch(() => {});
+        said.current = "";
+      }
       const result = await eduApi.finish(session.id);
       props.onFinish(result.session, result.delta);
     });
@@ -373,6 +546,20 @@ function Call(props: {
         )}
       </section>
 
+      {!paused && !session.call_ended && <ModeSwitch mode={mode} onMode={props.onMode} disabled={busy} />}
+      {mode === "live" && (voice || !session.call_ended) && (
+        <VoiceBar
+          status={voice}
+          caller={persona?.name ?? "The caller"}
+          onMute={(muted) => client.current?.setMuted(muted)}
+          onConnect={() => void connect()}
+        />
+      )}
+      {notice && (
+        <p class="edu-tip" role="status">
+          {notice}
+        </p>
+      )}
       <Failure error={error} />
 
       {paused && module ? (
@@ -401,11 +588,11 @@ function Call(props: {
           <section class="edu-panel edu-talk" aria-labelledby="edu-talk-h">
             <header class="edu-panel-head">
               <h2 id="edu-talk-h">Call</h2>
-              <Chip tone="sim">Simulated caller</Chip>
+              <Chip tone="sim">{mode === "live" ? "AI caller" : "Simulated caller"}</Chip>
             </header>
             <div class="edu-log" ref={log} role="log" aria-label="Transcript" tabIndex={0}>
               <ol>
-              {session.transcript.map((line, i) => (
+              {lines.map((line, i) => (
                 <li key={i} data-who={line.speaker}>
                   <span class="edu-note">
                     {line.speaker === "caller" ? persona?.name : "You"} · {clock(line.at_second)}
@@ -434,11 +621,11 @@ function Call(props: {
               </div>
             ) : (
               <form class="edu-composer" onSubmit={send}>
-                <label for="edu-reply">Your reply</label>
+                <label for="edu-reply">{mode === "live" ? "Speak, or type your reply" : "Your reply"}</label>
                 <textarea
                   id="edu-reply"
                   ref={field}
-                  rows={3}
+                  rows={mode === "live" ? 1 : 3}
                   maxLength={2000}
                   value={reply}
                   onInput={(e) => setReply(e.currentTarget.value)}
@@ -447,7 +634,7 @@ function Call(props: {
                   }}
                 />
                 <div class="edu-row">
-                  <button type="submit" class="edu-btn edu-btn-main" disabled={busy || (!reply.trim() && !action)}>
+                  <button type="submit" class="edu-btn edu-btn-main" disabled={busy || (mode === "live" && voice?.phase !== "live") || (!reply.trim() && !action)}>
                     {action ? (reply.trim() ? "Send reply and action" : "Run action") : "Send reply"}
                   </button>
                   <span class="edu-note">
@@ -460,7 +647,7 @@ function Call(props: {
                     )}
                   </span>
                   <button type="button" class="edu-btn edu-end" disabled={busy} onClick={finish}>
-                    End call now
+                    {mode === "live" ? "Hang up and show my score" : "End call now"}
                   </button>
                 </div>
               </form>
@@ -475,7 +662,9 @@ function Call(props: {
               </section>
             )}
             <Panel id="edu-actions-h" title="CRM actions">
-              <p class="edu-note">Pick one, then send it with your reply. Nothing here touches the real CRM.</p>
+              <p class="edu-note">
+                {mode === "live" ? "A click runs it at once, together with what you have said." : "Pick one, then send it with your reply."} Nothing here touches the real CRM.
+              </p>
               <ul class="edu-actions">
                 {pack.actions.map((a) => {
                   const result = last.get(a.code);
@@ -486,7 +675,7 @@ function Call(props: {
                         aria-pressed={action === a.code}
                         disabled={busy || session.call_ended}
                         data-result={result}
-                        onClick={() => setAction(action === a.code ? "" : a.code)}
+                        onClick={() => (mode === "live" ? void run(() => step(a.code)) : setAction(action === a.code ? "" : a.code))}
                       >
                         <span lang={lang}>{tx(a.label, lang)}</span>
                         {result && <small>{ACTION_NOTE[result]}</small>}

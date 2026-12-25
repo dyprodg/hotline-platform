@@ -3,10 +3,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { FakeAudioContext, FakeSocket, fakeVoice } from "../../test/fake-voice.ts";
 import { BASE, learnerId, type Pack, type PracticeSession, type Progress } from "./api.ts";
 import { clock } from "./desk.tsx";
 import { blank, fieldsOf, optionsFor, type Schema } from "./form.tsx";
 import { Page, pageFor } from "./index.tsx";
+import { callerBrief, settles } from "./live.tsx";
 import { buildPrompt, PROMPT, skeleton } from "./prompt.ts";
 import { barStep } from "./ui.tsx";
 
@@ -97,7 +99,7 @@ beforeEach(() => {
     const url = new URL(String(input), "http://x");
     if (url.pathname === "/api/v1/session") return answer(200, { auth: false });
     const method = init?.method ?? "GET";
-    const path = url.pathname.slice(BASE.length);
+    const path = url.pathname.startsWith(BASE) ? url.pathname.slice(BASE.length) : url.pathname;
     const raw = init?.body as string | undefined;
     sent.push({ method, path, body: raw ? (JSON.parse(raw) as unknown) : undefined });
     const found = routes[`${method} ${path}`];
@@ -314,6 +316,178 @@ describe("/edu/desk", () => {
     await open("/edu/desk", "Practice Desk");
     expect(await screen.findByRole("button", { name: "Answer the call" })).toBeTruthy();
     expect(sessionStorage.getItem(`edu.session.${PACK.id}`)).toBeNull();
+  });
+});
+
+describe("/edu/desk with live voice", () => {
+  const SIGNED = "/api/v1/voice/signed-url";
+  const scenario = PACK.scenarios[0]!;
+  const heard = (text: string) => FakeSocket.last!.message({ type: "user_transcript", user_transcription_event: { user_transcript: text, event_id: 1 } });
+  const says = (text: string) => FakeSocket.last!.message({ type: "agent_response", agent_response_event: { agent_response: text, event_id: 1 } });
+  const turns = () => sent.filter((s) => s.path === "/sessions/eds_1/turn").map((s) => s.body);
+  const bar = () => screen.getByTestId("edu-voice");
+  let session: PracticeSession;
+
+  beforeEach(() => {
+    session = SESSION;
+    routes["POST /sessions"] = SESSION;
+    routes[`POST ${SIGNED}`] = { mode: "live_elevenlabs", allowed: true, signed_url: "wss://api.elevenlabs.io/x", max_call_secs: 600 };
+    routes["POST /sessions/eds_1/pause"] = () => (session = { ...session, state: "paused_learning", paused_wbt_id: "wbt_card_safety" });
+    routes["POST /sessions/eds_1/resume"] = () => {
+      const { paused_wbt_id: _, ...rest } = session;
+      return (session = { ...rest, state: "active" });
+    };
+    routes["POST /sessions/eds_1/turn"] = ({ action }: { action: string }) => {
+      session = { ...session, turn_index: 1, actions: [{ code: action, turn_id: "verify", result: "accepted" }] };
+      return { session, caller_reply: "1 April 1990. And the card?", turn_completed: true, action_result: "accepted" };
+    };
+    const scorecard = { rubric_id: "r", score: 88, pass_score: 70, passed: true, criteria: [], violations: [], coaching: [] };
+    routes["POST /sessions/eds_1/finish"] = () => ({
+      session: { ...session, state: "finished", scorecard },
+      scorecard,
+      delta: { xp_awarded: 0, completed_steps: [], completed_quests: [], unlocked_boss_scenarios: [] },
+      progress: PROGRESS,
+    });
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  async function answerLive() {
+    const media = fakeVoice();
+    const view = await open("/edu/desk", "Practice Desk");
+    fireEvent.click(button("Live Voice (ElevenLabs)"));
+    fireEvent.click(button("Answer the call"));
+    return { ...media, ...view };
+  }
+  async function connected() {
+    const media = await answerLive();
+    await waitFor(() => expect(FakeSocket.last).toBeTruthy());
+    FakeSocket.last!.accept();
+    await waitFor(() => expect(bar().dataset["state"]).toBe("listening"));
+    return { ...media, socket: FakeSocket.last!, ctx: FakeAudioContext.last! };
+  }
+
+  it("stays free by default: no microphone, no signed URL", async () => {
+    const { getUserMedia } = fakeVoice();
+    await open("/edu/desk", "Practice Desk");
+    expect(button("Text-Sim (0 CHF)").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(button("Answer the call"));
+    await screen.findByText("I have lost my card.");
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(last("POST", SIGNED)).toBeUndefined();
+    expect(screen.queryByTestId("edu-voice")).toBeNull();
+  });
+
+  it("speaks: transcript, mute, graded action, scorecard", async () => {
+    const { socket, ctx, track, container } = await connected();
+    expect(last("POST", SIGNED)).toEqual({ agent: "caller" });
+    expect(screen.queryByText("I have lost my card.")).toBeNull(); // the AI opens the call itself
+    says("Hello, my card is gone!");
+    heard("Good morning. Your date of birth, please?");
+    expect(await screen.findByText("Hello, my card is gone!")).toBeTruthy();
+    expect(screen.getByText("Good morning. Your date of birth, please?").closest("li")!.dataset["who"]).toBe("agent");
+    expect(turns()).toEqual([]); // talking alone costs no patience
+
+    fireEvent.click(button("Mute"));
+    ctx.capture();
+    expect(socket.chunks).toHaveLength(0);
+    expect(bar().textContent).toContain("Microphone muted");
+    fireEvent.click(button("Unmute"));
+    ctx.capture();
+    expect(socket.chunks).toHaveLength(1);
+
+    fireEvent.click(button(new RegExp(PACK.actions[0]!.label.en!)));
+    await waitFor(() => expect(turns()).toEqual([{ reply: "Good morning. Your date of birth, please?", action: "verify_identity" }]));
+    await waitFor(() => expect(String(socket.of("contextual_update").at(-1)!["text"])).toContain("1 April 1990. And the card?"));
+    expect(container.querySelector("[style]")).toBeNull();
+
+    fireEvent.click(button("Hang up and show my score"));
+    await screen.findByTestId("edu-scorecard");
+    expect([socket.closed, track.stopped, ctx.state]).toEqual([true, true, "closed"]);
+  });
+
+  it("goes silent for Pause & Learn and comes back on Resume", async () => {
+    const { socket, ctx } = await connected();
+    fireEvent.click(button(/Pause & Learn/));
+    ctx.capture();
+    expect(socket.chunks).toHaveLength(0);
+    expect(ctx.state).toBe("suspended");
+    await screen.findByTestId("edu-module");
+    expect(bar().dataset["state"]).toBe("hold");
+    expect(screen.getByTestId("edu-timer").dataset["frozen"]).toBe("true");
+    fireEvent.click(button(/Resume without the quiz/));
+    await waitFor(() => expect(bar().dataset["state"]).toBe("listening"));
+    ctx.capture();
+    expect(socket.chunks).toHaveLength(1);
+    expect(String(socket.sent.at(-2)!["text"])).toContain("back on the line");
+  });
+
+  it("calls back when the caller dropped out during the lesson", async () => {
+    const { socket } = await connected();
+    heard("One moment, please.");
+    fireEvent.click(button(/Pause & Learn/));
+    await screen.findByTestId("edu-module");
+    socket.drop();
+    fireEvent.click(button(/Resume without the quiz/));
+    await waitFor(() => expect(FakeSocket.last).not.toBe(socket));
+    FakeSocket.last!.accept();
+    await waitFor(() => expect(bar().dataset["state"]).toBe("listening"));
+  });
+
+  it.each([
+    ["the FinOps budget", {}, { mode: "simulated", allowed: false, reason: "daily_cap_reached", gate: { message: "The daily budget of CHF 5.00 is used up." } }, /daily budget of CHF 5.00 is used up/],
+    ["the microphone", { micError: "NotAllowedError" }, undefined, /may not use the microphone/],
+  ])("falls back to Text-Sim when %s says no", async (_name, media, grant, message) => {
+    if (grant) routes[`POST ${SIGNED}`] = grant;
+    fakeVoice(media);
+    await open("/edu/desk", "Practice Desk");
+    fireEvent.click(button("Live Voice (ElevenLabs)"));
+    fireEvent.click(button("Answer the call"));
+    const note = await screen.findByText(message);
+    expect(note.textContent).toContain("goes on as Text-Sim (0 CHF)");
+    expect(button("Text-Sim (0 CHF)").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("I have lost my card.")).toBeTruthy();
+    fireEvent.input(screen.getByLabelText("Your reply"), { target: { value: "Your identity?" } });
+    fireEvent.click(button("Send reply"));
+    await waitFor(() => expect(turns()).toEqual([{ reply: "Your identity?", action: "" }]));
+    expect(FakeSocket.last).toBeUndefined();
+  });
+
+  it("hangs up when the page is left", async () => {
+    const { socket, track } = await connected();
+    fireEvent.click(screen.getByRole("link", { name: "Quests" }));
+    await screen.findByRole("heading", { level: 1, name: "Catalog Quests" });
+    expect([socket.closed, track.stopped]).toEqual([true, true]);
+  });
+
+  it("briefs the caller with every variable its prompt uses", () => {
+    const { variables, context } = callerBrief(PACK, scenario, SESSION, SESSION.transcript);
+    expect(variables).toMatchObject({
+      scenario_title: "Lost card",
+      customer_name: "Eva Muster",
+      persona_name: "Eva Muster",
+      language: "English",
+      temper: "Angry",
+      difficulty: "Advanced",
+      customer_id: "EDU-1",
+    });
+    expect(variables.opening_line).toContain("I have lost my card.");
+    for (const key of ["postal_code", "birth_date", "mood", "issue_brief", "hidden_constraint", "resolution_goal"] as const) expect(variables[key]).toBeTruthy();
+    expect(context).toContain("Speak English");
+    expect(context).toContain("1 April 1990");
+    expect(context).not.toContain("already running");
+    expect(callerBrief(PACK, scenario, SESSION, [...SESSION.transcript, { speaker: "agent", text: "Hello", at_second: 3 }]).context).toContain("Agent: Hello");
+  });
+
+  it("grades speech only when it completes the step", () => {
+    const worded = { ...scenario, turns: [{ id: "ask", keywords: { en: ["date of  birth"] }, caller_on_success: {}, caller_on_miss: {} }] };
+    expect(settles(worded, SESSION, "Good morning")).toBe(false);
+    expect(settles(worded, SESSION, "Your DATE of birth?")).toBe(true);
+    expect(settles(scenario, SESSION, "Your date of birth?")).toBe(false); // needs the action
+    const done: PracticeSession = { ...SESSION, actions: [{ code: "verify_identity", turn_id: "verify", result: "accepted" }] };
+    expect(settles(scenario, done, "Thank you")).toBe(true);
   });
 });
 

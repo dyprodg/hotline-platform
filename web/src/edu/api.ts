@@ -1,6 +1,7 @@
 // Typed client of the edu suite (crm-service, mod_edu.go). The types mirror
 // internal/edu/types.go and engine.go; change both together.
 import { toLogin, withViewAs } from "../session.ts";
+import type { VoiceGrant } from "./voice.ts";
 
 export const LANGS = ["de", "fr", "it", "en"] as const;
 export type Lang = (typeof LANGS)[number];
@@ -73,7 +74,14 @@ export interface Scenario {
   wbt_ids: string[];
   target_seconds: number;
   xp_reward: number;
-  turns: { id: string; expected_action?: string }[];
+  opening: Text;
+  turns: {
+    id: string;
+    expected_action?: string;
+    keywords?: Partial<Record<Lang, string[]>>;
+    caller_on_success: Text;
+    caller_on_miss: Text;
+  }[];
 }
 
 export interface QuestStep {
@@ -109,7 +117,7 @@ export interface Pack {
   products: Product[];
   policies: { id: string; title: Text }[];
   actions: Action[];
-  temper_profiles: { temper: Temper; label: Text }[];
+  temper_profiles: { temper: Temper; label: Text; opening_line: Text; irritation_line: Text }[];
   personas: Persona[];
   qa_rubrics: { id: string; title: Text }[];
   wbt_modules: Module[];
@@ -244,13 +252,13 @@ export class EduError extends Error {
 }
 
 /** Sends JSON; a string body is sent as it is (a pack document). */
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function call<T>(method: string, path: string, body?: unknown, base = BASE): Promise<T> {
   const headers: Record<string, string> = withViewAs(body === undefined ? {} : { "Content-Type": "application/json" });
   const init: RequestInit = { method, headers, cache: "no-store" };
   if (body !== undefined) init.body = typeof body === "string" ? body : JSON.stringify(body);
   let response: Response;
   try {
-    response = await fetch(BASE + path, init);
+    response = await fetch(base + path, init);
   } catch {
     throw new EduError(0, "The service cannot be reached. Check the connection and try again.");
   }
@@ -295,6 +303,8 @@ export const eduApi = {
     call<QuizResult>("POST", `/sessions/${id(session)}/quiz`, { wbt_id: module, answers }),
   resume: (session: string) => call<PracticeSession>("POST", `/sessions/${id(session)}/resume`, {}),
   finish: (session: string) => call<FinishResult>("POST", `/sessions/${id(session)}/finish`, {}),
+  /** A live call with the AI caller, if the FinOps budget allows one. */
+  voice: () => call<VoiceGrant>("POST", "/signed-url", { agent: "caller" }, "/api/v1/voice"),
 };
 
 /** Copy in a language, else in the first language that has it. */

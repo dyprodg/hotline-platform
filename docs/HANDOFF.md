@@ -30,6 +30,11 @@ In review: Stage v6, the Agent Edu Suite (`/edu`, `/edu/desk`, `/edu/quests`,
 stack without login and with `crmService.publicWrites: false`, like `orion`
 today, shows the pages read-only.
 
+In review: live voice on `/edu/desk` (`web/src/edu/voice.ts`, `live.tsx`).
+Text-Sim stays the default. A live call passes the FinOps gate of
+`/api/v1/voice/signed-url`; it has not been tried against the real ElevenLabs
+agent yet, because that costs credits.
+
 Repository protection (`protect-main`) was updated via `scripts/repo-settings.sh`
 and enforces all nine required checks (`Lint`, `Test`, `Scenarios`, `Security`,
 `Container`, `Kubernetes`, `AWS`, `Web`, `Analyze Go`) plus linear history.
