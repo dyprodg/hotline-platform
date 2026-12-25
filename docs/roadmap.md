@@ -247,7 +247,7 @@ Onboarding for new agents: practice calls against a scripted caller, micro
 lessons during a paused call, quests per product family and a studio for
 trainers. Everything specific to a client lives in one `edu-pack.v1` document
 ([specification](edu-pack-spec.md)). Synthetic data and pseudonyms only, no
-ranking, no model call. Packs, calls and progress live in memory. No new Go or
+ranking, no model call except in the optional live voice mode. Packs, calls and progress live in memory. No new Go or
 npm dependency, no `style=` attribute, no DNS, Caddy or Helm change.
 
 | Item | Status | How it is tested |
@@ -255,5 +255,7 @@ npm dependency, no `style=` attribute, no DNS, Caddy or Helm change.
 | Wave EDU-1: pack format, JSON Schema, validation, HelvetiaTel starter pack (de, fr, it, en), authoring store, deterministic practice engine with pause-and-learn, scorecard, XP, mastery and locked boss calls (`internal/edu`) | 🔨 in review | `go test -race ./internal/edu/...`: `TestEduPackValidation`, `TestEduEveryScenarioIsWinnable`, `TestEduPauseAndLearnFlow`, `TestEduBossCallLockedUntilMastery`, `TestEduPackImportExportRoundTrip`, `TestEduSpecDocument` |
 | Wave EDU-2, API: `/v1/edu/*` in `crm-service` (packs, authoring, validation, progress, sessions), modules outside a call, difficulty override, authoring for product managers, supervisors and administrators only, 4 MiB body limit for packs only, pages behind the staff login | 🔨 in review | `TestEduPackExportImport`, `TestEduAuthoring`, `TestEduValidationErrors`, `TestEduRoles`, `TestEduPauseAndLearnSession`, `TestEduStandaloneWBTSubmitAndReset`, `TestEduStandaloneWBT`, `TestEduDifficultyOverride`, `TestEduPagesNeedASession`, `TestCRMProxyPackBodyLimit` |
 | Wave EDU-2, pages: `/edu`, `/edu/desk`, `/edu/quests`, `/edu/studio` as a site of their own (`web/src/edu/`, lazy chunk from `main.tsx`) | 🔨 in review | Vitest `src/edu/edu.test.tsx`, `test/csp.test.ts`; Playwright `e2e/edu.spec.ts` and `e2e/pages.spec.ts` (axe, phone and desktop); `scripts/budget.ts`: shell JS 17937 B of 18000 B gz, shell CSS 8779 B of 9000 B gz |
+| Live voice on `/edu/desk`: speak with the ElevenLabs caller agent (microphone up, voice down, barge-in, live transcript, mute, hold during Pause & Learn, hang-up at the budget limit), Text-Sim (0 CHF) as default and fallback, graded by the same engine (`web/src/edu/voice.ts`, `live.tsx`) | 🔨 in review | Vitest `src/edu/voice.test.ts`, `src/edu/edu.test.tsx`; Playwright `e2e/edu-voice.spec.ts` (synthetic microphone, ElevenLabs played by the test); `TestEduPagesNeedASession` (CSP and Permissions-Policy on `/edu/*`); `scripts/budget.ts`: shell JS 17937 B of 18000 B gz, shell CSS 8779 B of 9000 B gz |
+| Owner: one live call on `/edu/desk` against the real agent, and allow the `language` override of the caller agent so that it greets in the language of the call | ⬜ owner only | — |
 | Keeping packs and progress across restarts | ⬜ open | — |
 | Owner decision: works-council agreement on who may see progress, for how long and for what purpose, before a pilot | ⬜ owner only | — |
