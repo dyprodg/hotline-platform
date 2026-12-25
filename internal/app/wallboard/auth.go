@@ -454,7 +454,7 @@ func (a *Auth) deny(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
-	if slices.Contains(pages, r.URL.Path) || strings.Contains(r.Header.Get("Accept"), "text/html") {
+	if staffPage(r.URL.Path) || strings.Contains(r.Header.Get("Accept"), "text/html") {
 		http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
 		return
 	}
@@ -483,15 +483,13 @@ func safeNext(next string) string {
 	if err != nil || u.Host != "" || u.Scheme != "" || u.Opaque != "" || u.User != nil {
 		return "/"
 	}
-	for _, p := range pages {
-		if u.Path == p {
-			if u.RawQuery == "" {
-				return p
-			}
-			return p + "?" + u.Query().Encode()
-		}
+	if !staffPage(u.Path) {
+		return "/"
 	}
-	return "/"
+	if u.RawQuery == "" {
+		return u.Path
+	}
+	return u.Path + "?" + u.Query().Encode()
 }
 
 type loginRequest struct {

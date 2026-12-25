@@ -13,6 +13,8 @@ import "./wallboard/wallboard.css";
 if (/^\/(helvetiatel|portal\/(login|konto))/.test(location.pathname)) void import("./shop/boot.tsx");
 // The public deploy board: its own chunk as well.
 else if (location.pathname === "/deploy") void import("./deploy/boot.tsx");
+// The agent edu suite: a site of its own behind the staff login.
+else if (/^\/edu(\/|$)/.test(location.pathname)) void import("./edu/boot.tsx");
 else {
   // Before the first paint, so a chosen theme never flashes the other one.
   applyTheme(kioskAsked());

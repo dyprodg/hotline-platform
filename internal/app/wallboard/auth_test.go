@@ -591,3 +591,31 @@ func TestResponsesAreCounted(t *testing.T) {
 		t.Errorf("2xx = %v", v)
 	}
 }
+
+// The edu suite is a site of its own but stays behind the staff login.
+func TestEduPagesNeedASession(t *testing.T) {
+	e := newAuthEnv(t)
+	paths := []string{"/edu", "/edu/desk", "/edu/quests", "/edu/studio"}
+	for _, path := range paths {
+		rec := e.do(req{path: path})
+		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/login?next="+url.QueryEscape(path) {
+			t.Errorf("%s = %d to %q, want a redirect to the login", path, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+	if rec := e.do(req{path: "/api/v1/crm/edu/packs"}); rec.Code != http.StatusUnauthorized {
+		t.Errorf("edu API without a session = %d", rec.Code)
+	}
+	c := e.sessionCookie()
+	for _, path := range paths {
+		rec := e.do(req{path: path, cookie: c})
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Content-Security-Policy"), "style-src 'self'") {
+			t.Errorf("%s with a session = %d %q", path, rec.Code, rec.Header().Get("Content-Security-Policy"))
+		}
+		if next := path + "?scenario=scn_1"; safeNext(next) != next {
+			t.Errorf("the login does not return to %s", next)
+		}
+	}
+	if rec := e.do(req{path: "/edu/admin", cookie: c}); rec.Code != http.StatusNotFound {
+		t.Errorf("/edu/admin = %d", rec.Code)
+	}
+}

@@ -24,6 +24,12 @@ const (
 	maxStreakXPPercent = 50
 	// outOfOrderPenalty is what a blocked action costs in compliance.
 	outOfOrderPenalty = 25
+
+	// One level of a difficulty override changes the patience a wrong step
+	// costs and the target time by these shares.
+	difficultyPatiencePercent = 30
+	difficultyTargetPercent   = 10
+	minTargetSeconds          = 30
 )
 
 // learnerIDRE allows pseudonyms and keeps names and e-mail addresses with
@@ -300,10 +306,46 @@ func checkLearner(id string) error {
 	return nil
 }
 
+// StartOptions change how a scenario is played. An empty value keeps what
+// the scenario and its persona say.
+type StartOptions struct {
+	Temper   Temper
+	Language Language
+	// Difficulty makes the caller more or less patient and the target time
+	// shorter or longer; script, rubric and XP stay the same. Boss calls are
+	// the graded finals: they take no override, and no other call becomes one.
+	Difficulty Difficulty
+}
+
 // StartSession starts a practice call. Temper and language are optional:
 // empty values take those of the persona. A boss call returns ErrLocked
 // until the learner has unlocked it.
 func (e *Engine) StartSession(learnerID, packID, scenarioID string, temperOverride Temper, langOverride Language) (PracticeSession, error) {
+	return e.StartSessionWith(learnerID, packID, scenarioID, StartOptions{Temper: temperOverride, Language: langOverride})
+}
+
+// withDifficulty returns scenario and temper profile adjusted to a level.
+func withDifficulty(scn Scenario, profile TemperProfile, want Difficulty) (Scenario, TemperProfile, error) {
+	if want == "" || want == scn.Difficulty {
+		return scn, profile, nil
+	}
+	levels := []Difficulty{DifficultyBeginner, DifficultyIntermediate, DifficultyAdvanced}
+	from, to := slices.Index(levels, scn.Difficulty), slices.Index(levels, want)
+	if from < 0 {
+		return scn, profile, fmt.Errorf("%w: a boss call has a fixed difficulty", ErrInvalid)
+	}
+	if to < 0 {
+		return scn, profile, fmt.Errorf("%w: difficulty must be beginner, intermediate or advanced, not %q", ErrInvalid, want)
+	}
+	shift := to - from
+	scn.Difficulty = want
+	scn.TargetSeconds = max(minTargetSeconds, scn.TargetSeconds*(100-shift*difficultyTargetPercent)/100)
+	profile.PatienceLoss = min(100, max(1, profile.PatienceLoss*(100+shift*difficultyPatiencePercent)/100))
+	return scn, profile, nil
+}
+
+// StartSessionWith is StartSession with every option.
+func (e *Engine) StartSessionWith(learnerID, packID, scenarioID string, opts StartOptions) (PracticeSession, error) {
 	if err := checkLearner(learnerID); err != nil {
 		return PracticeSession{}, err
 	}
@@ -317,11 +359,11 @@ func (e *Engine) StartSession(learnerID, packID, scenarioID string, temperOverri
 	}
 	persona, _ := find(pack.Personas, func(p Persona) bool { return p.ID == scn.PersonaID }) // the store holds valid packs only
 	temper, lang := persona.Temper, persona.Language
-	if temperOverride != "" {
-		temper = temperOverride
+	if opts.Temper != "" {
+		temper = opts.Temper
 	}
-	if langOverride != "" {
-		lang = langOverride
+	if opts.Language != "" {
+		lang = opts.Language
 	}
 	profile, ok := find(pack.TemperProfiles, func(t TemperProfile) bool { return t.Temper == temper })
 	if !ok {
@@ -329,6 +371,9 @@ func (e *Engine) StartSession(learnerID, packID, scenarioID string, temperOverri
 	}
 	if !slices.Contains(pack.Languages, lang) {
 		return PracticeSession{}, fmt.Errorf("%w: the pack has no language %q", ErrInvalid, lang)
+	}
+	if scn, profile, err = withDifficulty(scn, profile, opts.Difficulty); err != nil {
+		return PracticeSession{}, err
 	}
 
 	e.mu.Lock()
@@ -342,8 +387,8 @@ func (e *Engine) StartSession(learnerID, packID, scenarioID string, temperOverri
 	now := e.clock.Now()
 	s := &session{
 		PracticeSession: PracticeSession{ID: "eds_" + rand.Text(), LearnerID: learnerID, PackID: pack.ID, PackVersion: pack.Version,
-			ScenarioID: scn.ID, State: StateActive, Language: lang, Temper: temper, Patience: profile.StartPatience,
-			TurnsTotal: len(scn.Turns), StartedAt: now},
+			ScenarioID: scn.ID, State: StateActive, Language: lang, Temper: temper, Difficulty: scn.Difficulty, Patience: profile.StartPatience,
+			TurnsTotal: len(scn.Turns), TargetSeconds: scn.TargetSeconds, StartedAt: now},
 		pack: pack, scenario: scn, profile: profile, activeSince: now,
 		turns: make([]turnLog, len(scn.Turns)), accepted: map[string]bool{},
 	}
@@ -377,9 +422,9 @@ func (e *Engine) learner(learnerID, packID string) *progress {
 }
 
 // record returns the progress to write to.
-func (e *Engine) record(s *session) *progress {
-	p := e.learner(s.LearnerID, s.PackID)
-	e.progress[learnerKey{s.LearnerID, s.PackID}] = p
+func (e *Engine) record(learnerID, packID string) *progress {
+	p := e.learner(learnerID, packID)
+	e.progress[learnerKey{learnerID, packID}] = p
 	return p
 }
 
@@ -528,8 +573,8 @@ func (s *session) act(code, turnID string) (ActionResult, error) {
 	return result, nil
 }
 
-func (s *session) module(id string) (WBTModule, error) {
-	m, ok := find(s.pack.WBTModules, func(m WBTModule) bool { return m.ID == id })
+func (p *Pack) module(id string) (WBTModule, error) {
+	m, ok := find(p.WBTModules, func(m WBTModule) bool { return m.ID == id })
 	if !ok {
 		return WBTModule{}, fmt.Errorf("%w: WBT module %q", ErrNotFound, id)
 	}
@@ -548,7 +593,7 @@ func (e *Engine) PauseForLearning(sessionID, wbtID string) (PracticeSession, err
 	if s.CallEnded {
 		return PracticeSession{}, fmt.Errorf("%w: the call has ended, finish the session", ErrConflict)
 	}
-	if _, err := s.module(wbtID); err != nil {
+	if _, err := s.pack.module(wbtID); err != nil {
 		return PracticeSession{}, err
 	}
 	now := e.clock.Now()
@@ -570,7 +615,7 @@ func (e *Engine) SubmitWBTQuiz(sessionID, wbtID string, answers []int) (QuizResu
 	if wbtID != s.PausedWBTID {
 		return QuizResult{}, fmt.Errorf("%w: the call is paused for module %q", ErrConflict, s.PausedWBTID)
 	}
-	m, err := s.module(wbtID)
+	m, err := s.pack.module(wbtID)
 	if err != nil {
 		return QuizResult{}, err
 	}
@@ -578,26 +623,58 @@ func (e *Engine) SubmitWBTQuiz(sessionID, wbtID string, answers []int) (QuizResu
 	if err != nil {
 		return QuizResult{}, err
 	}
-	res.Delta = ProgressDelta{CompletedSteps: []StepRef{}, CompletedQuests: []string{}, UnlockedBossScenarios: []string{}}
-	if !res.Passed {
-		return res, nil
+	if res.Passed {
+		s.pausePassed = true
+		res.Delta = e.passModule(s.LearnerID, s.pack, m)
 	}
-	s.pausePassed = true
-	p := e.record(s)
+	return res, nil
+}
+
+// SubmitStandaloneWBT grades the quiz of a module taken outside a call. It
+// counts exactly like a quiz in a paused call: the first pass earns the XP
+// of the module and completes its quest steps. Explanations come in the
+// default language of the pack.
+func (e *Engine) SubmitStandaloneWBT(learnerID, packID, wbtID string, answers []int) (QuizResult, error) {
+	if err := checkLearner(learnerID); err != nil {
+		return QuizResult{}, err
+	}
+	pack, err := e.store.snapshot(packID)
+	if err != nil {
+		return QuizResult{}, err
+	}
+	m, err := pack.module(wbtID)
+	if err != nil {
+		return QuizResult{}, err
+	}
+	res, err := grade(m, answers, pack.DefaultLanguage)
+	if err != nil {
+		return QuizResult{}, err
+	}
+	if res.Passed {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		res.Delta = e.passModule(learnerID, pack, m)
+	}
+	return res, nil
+}
+
+// passModule records a passed module; only the first pass earns its XP.
+func (e *Engine) passModule(learnerID string, pack *Pack, m WBTModule) ProgressDelta {
+	p := e.record(learnerID, pack.ID)
 	xp := m.XPReward
-	if p.wbts[wbtID] {
+	if p.wbts[m.ID] {
 		xp = 0
 	}
-	p.wbts[wbtID] = true
-	res.Delta = p.complete(s.pack, xp, func(q QuestStep) bool { return q.Kind == StepWBT && q.WBTID == wbtID })
-	return res, nil
+	p.wbts[m.ID] = true
+	return p.complete(pack, xp, func(q QuestStep) bool { return q.Kind == StepWBT && q.WBTID == m.ID })
 }
 
 func grade(m WBTModule, answers []int, lang Language) (QuizResult, error) {
 	if len(answers) != len(m.Quiz) {
 		return QuizResult{}, fmt.Errorf("%w: %d answers for %d questions", ErrInvalid, len(answers), len(m.Quiz))
 	}
-	res := QuizResult{WBTID: m.ID, PassPercent: m.PassPercent}
+	res := QuizResult{WBTID: m.ID, PassPercent: m.PassPercent,
+		Delta: ProgressDelta{CompletedSteps: []StepRef{}, CompletedQuests: []string{}, UnlockedBossScenarios: []string{}}}
 	right := 0
 	for i, q := range m.Quiz {
 		a := answers[i]
@@ -627,7 +704,7 @@ func (e *Engine) ResumeSession(sessionID string) (PracticeSession, error) {
 	}
 	now := e.clock.Now()
 	if s.pausePassed {
-		m, err := s.module(s.PausedWBTID)
+		m, err := s.pack.module(s.PausedWBTID)
 		if err != nil {
 			return PracticeSession{}, err
 		}
@@ -669,7 +746,7 @@ func (e *Engine) FinishSession(sessionID string) (FinishResult, error) {
 	card := s.score()
 	s.State, s.FinishedAt, s.Scorecard = StateFinished, &now, &card
 
-	p := e.record(s)
+	p := e.record(s.LearnerID, s.PackID)
 	p.finished++
 	p.best[s.ScenarioID] = max(p.best[s.ScenarioID], card.Score)
 	xp := 0

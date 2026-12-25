@@ -54,13 +54,39 @@ Three properties hold for every pack:
 | `edu.ValidatePack(pack)` | every issue, errors and warnings |
 | `store.ImportJSON(data)`, `store.ExportJSON(id)` | strict import (at most 4 MiB) and export; importing an existing `id` replaces that pack |
 | `store.SavePack`, `store.Upsert…`, `store.DeletePack` | authoring; every write validates the whole pack or changes nothing |
-| `engine.StartSession` … `engine.FinishSession` | practice calls |
+| `edu.DecodePack(data)` | strict parsing without saving |
+| `engine.StartSession` … `engine.FinishSession` | practice calls; `StartSessionWith` also takes a difficulty |
+| `engine.SubmitStandaloneWBT` | a module outside a call; counts like one in a paused call |
+
+### REST API and pages
+
+`crm-service` serves the suite at `/v1/edu/*` (`internal/app/crm/mod_edu.go`),
+the browser reaches it at `/api/v1/crm/edu/*` behind the staff login. The
+pages are `/edu`, `/edu/desk`, `/edu/quests` and `/edu/studio`.
+
+| Route | Use |
+| --- | --- |
+| `GET /schema` | JSON Schema |
+| `GET /packs`, `GET /packs/{id}`, `GET /packs/{id}/export` | list, read, download |
+| `POST /packs`, `POST /packs/import` | add or replace a whole pack (at most 4 MiB) |
+| `POST /packs/validate` | every issue, saves nothing |
+| `PUT /packs/{id}/products`, `/personas`, `/scenarios`, `/wbts`, `/quests` | add or replace the entry in the body |
+| `DELETE /packs/{id}` | remove a pack; a demo reset brings the starter pack back |
+| `GET /progress?learner=…&pack=…` | progress of one pseudonym |
+| `POST /wbts/submit` | a quiz outside a call |
+| `POST /sessions`, `GET /sessions/{id}`, `POST /sessions/{id}/turn`, `/pause`, `/quiz`, `/resume`, `/finish` | a practice call |
+
+An invalid pack is answered with 422 and its `issues`. Every signed-in role may
+practise; product managers, supervisors and administrators may write packs.
 
 ## How a call plays
 
 1. `StartSession` picks the scenario. Temper and language come from the
    persona or from an override. The caller says
    `temper_profiles[].opening_line` followed by `scenarios[].opening`.
+   A difficulty override (`beginner`, `intermediate`, `advanced`) changes, per
+   level, the patience a wrong step costs by 30 % and the target time by 10 %.
+   Script, rubric and XP stay the same. Boss calls take no override.
 2. `SendTurn` takes a reply, an action or both, and checks the current turn:
    - With `expected_action`, the **action** completes the turn. An action done
      earlier in the call also counts. `keywords` then only affect the

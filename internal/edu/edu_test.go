@@ -900,3 +900,85 @@ func TestEduSpecDocument(t *testing.T) {
 		}
 	}
 }
+
+func TestEduStandaloneWBT(t *testing.T) {
+	e, p := NewEngine(NewStore(), newFakeClock()), HelvetiaTelPack()
+	const module = "wbt_diagnostics"
+	right := rightAnswers(p, module)
+	wrong := slices.Clone(right)
+	for i := range wrong {
+		wrong[i] = (wrong[i] + 1) % 2
+	}
+	if r := must[QuizResult](t)(e.SubmitStandaloneWBT("l1", p.ID, module, wrong)); r.Passed || r.Delta.XPAwarded != 0 || r.Delta.CompletedSteps == nil {
+		t.Errorf("failed quiz = %+v", r)
+	}
+	if g := must[LearnerProgress](t)(e.Progress("l1", p.ID)); g.XP != 0 || len(g.PassedWBTs) != 0 {
+		t.Errorf("a failed quiz left progress: %+v", g)
+	}
+	r := must[QuizResult](t)(e.SubmitStandaloneWBT("l1", p.ID, module, right))
+	if !r.Passed || r.Delta.XPAwarded == 0 || !slices.Contains(r.Delta.CompletedSteps, StepRef{"quest_home", "learn_diagnostics"}) {
+		t.Errorf("first pass = %+v", r)
+	}
+	if again := must[QuizResult](t)(e.SubmitStandaloneWBT("l1", p.ID, module, right)); !again.Passed || again.Delta.XPAwarded != 0 {
+		t.Errorf("second pass = %+v", again)
+	}
+	// The same module in a paused call counts as passed already.
+	s := start(t, e, "l1", "scn_tv_box_reset")
+	if q := learn(t, e, p, s.ID, module); !q.Passed || q.Delta.XPAwarded != 0 {
+		t.Errorf("module repeated in a call = %+v", q)
+	}
+	if g := must[LearnerProgress](t)(e.Progress("l1", p.ID)); g.XP != r.Delta.XPAwarded || g.Mastery["quest_home"] != 30 {
+		t.Errorf("progress = %+v", g)
+	}
+	for _, tt := range []struct {
+		name, learner, pack, wbt string
+		answers                  []int
+		want                     error
+	}{
+		{"name as learner", "Anna Muster", p.ID, module, right, ErrInvalid},
+		{"unknown pack", "l1", "pack_ghost", module, right, ErrNotFound},
+		{"unknown module", "l1", p.ID, "wbt_ghost", right, ErrNotFound},
+		{"too few answers", "l1", p.ID, module, nil, ErrInvalid},
+		{"no such option", "l1", p.ID, module, make([]int, len(right)+1), ErrInvalid},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := e.SubmitStandaloneWBT(tt.learner, tt.pack, tt.wbt, tt.answers)
+			wantErr(t, err, tt.want)
+		})
+	}
+}
+
+func TestEduDifficultyOverride(t *testing.T) {
+	e, p := NewEngine(NewStore(), newFakeClock()), HelvetiaTelPack()
+	with := func(scenario string, d Difficulty) (PracticeSession, error) {
+		return e.StartSessionWith("l1", p.ID, scenario, StartOptions{Difficulty: d})
+	}
+	loss := func(s PracticeSession) int {
+		t.Helper()
+		return s.Patience - must[TurnResult](t)(e.SendTurn(s.ID, "???", "")).Session.Patience
+	}
+	// scn_tv_box_reset is a beginner call.
+	own := must[PracticeSession](t)(with("scn_tv_box_reset", ""))
+	hard := must[PracticeSession](t)(with("scn_tv_box_reset", DifficultyAdvanced))
+	if own.Difficulty != DifficultyBeginner || hard.Difficulty != DifficultyAdvanced {
+		t.Errorf("difficulty = %s and %s", own.Difficulty, hard.Difficulty)
+	}
+	if own.TargetSeconds != 240 || hard.TargetSeconds != 192 {
+		t.Errorf("target = %d and %d, want 240 and 192", own.TargetSeconds, hard.TargetSeconds)
+	}
+	if o, h := loss(own), loss(hard); h <= o {
+		t.Errorf("a wrong step costs %d, harder %d", o, h)
+	}
+	if f := play(t, e, p, must[PracticeSession](t)(with("scn_tv_box_reset", DifficultyAdvanced))); !f.Scorecard.Passed {
+		t.Errorf("the harder call cannot be won: %+v", f.Scorecard)
+	}
+	_, err := with("scn_tv_box_reset", DifficultyBoss)
+	wantErr(t, err, ErrInvalid)
+	_, err = with("scn_tv_box_reset", "nightmare")
+	wantErr(t, err, ErrInvalid)
+	// An override neither softens nor unlocks a boss call.
+	_, err = with("scn_sim_swap_trap", DifficultyBeginner)
+	wantErr(t, err, ErrInvalid)
+	_, err = with("scn_sim_swap_trap", DifficultyBoss)
+	wantErr(t, err, ErrLocked)
+}

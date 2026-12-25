@@ -450,6 +450,8 @@ type PracticeSession struct {
 	State           SessionState      `json:"state"`
 	Language        Language          `json:"language"`
 	Temper          Temper            `json:"temper"`
+	Difficulty      Difficulty        `json:"difficulty"`
+	TargetSeconds   int               `json:"target_seconds"`
 	Patience        int               `json:"patience"`
 	TurnIndex       int               `json:"turn_index"` // completed turns
 	TurnsTotal      int               `json:"turns_total"`

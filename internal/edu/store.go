@@ -123,9 +123,9 @@ func (s *Store) DeletePack(id string) error {
 	return nil
 }
 
-// ImportJSON reads one pack document and saves it like SavePack. Unknown
+// DecodePack reads one pack document without checking its content. Unknown
 // fields are refused, so a typo never silently drops content.
-func (s *Store) ImportJSON(data []byte) (Pack, error) {
+func DecodePack(data []byte) (Pack, error) {
 	if len(data) > MaxPackBytes {
 		return Pack{}, fmt.Errorf("%w: pack is larger than %d bytes", ErrInvalid, MaxPackBytes)
 	}
@@ -137,6 +137,16 @@ func (s *Store) ImportJSON(data []byte) (Pack, error) {
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return Pack{}, fmt.Errorf("%w: pack JSON: data after the document", ErrInvalid)
+	}
+	return p, nil
+}
+
+// ImportJSON reads one pack document with DecodePack and saves it like
+// SavePack.
+func (s *Store) ImportJSON(data []byte) (Pack, error) {
+	p, err := DecodePack(data)
+	if err != nil {
+		return Pack{}, err
 	}
 	if err := s.SavePack(p); err != nil {
 		return Pack{}, err

@@ -1,0 +1,185 @@
+{
+  "schema_version": "edu-pack.v1",
+  "id": "pack_examplebank_v1",
+  "version": "1.0.0",
+  "client": "Example Bank",
+  "industry": "banking",
+  "currency": "CHF",
+  "synthetic": true,
+  "languages": ["de", "en"],
+  "default_language": "de",
+  "title": {"de": "Einstieg Kartenservice", "en": "Card service basics"},
+  "description": {"de": "Karten sperren und Betrug erkennen.", "en": "Block cards and spot fraud."},
+  "products": [
+    {
+      "id": "prod_debit_card",
+      "name": "Debit Card",
+      "category": "card",
+      "description": {"de": "Karte zum Privatkonto.", "en": "Card for the private account."},
+      "monthly_price_minor": 400,
+      "key_facts": [{"de": "Eine Ersatzkarte kommt in 3 Arbeitstagen.", "en": "A replacement card arrives in 3 working days."}],
+      "policy_ids": ["pol_identity"]
+    }
+  ],
+  "policies": [
+    {
+      "id": "pol_identity",
+      "title": {"de": "Zuerst identifizieren", "en": "Identify first"},
+      "rule": {"de": "Ohne geprüfte Identität keine Auskunft. Wir fragen nie nach der PIN.", "en": "No information without a verified identity. We never ask for the PIN."},
+      "severity": "critical"
+    }
+  ],
+  "actions": [
+    {"code": "verify_identity", "label": {"de": "Identität prüfen", "en": "Verify identity"}},
+    {"code": "block_card", "label": {"de": "Karte sperren", "en": "Block card"}, "requires_actions": ["verify_identity"]},
+    {"code": "raise_payment_limit", "label": {"de": "Zahlungslimite erhöhen", "en": "Raise payment limit"}},
+    {"code": "report_fraud", "label": {"de": "Betrugsversuch melden", "en": "Report fraud attempt"}}
+  ],
+  "temper_profiles": [
+    {
+      "temper": "stressed",
+      "label": {"de": "Gestresst", "en": "Stressed"},
+      "opening_line": {"de": "Bitte helfen Sie mir schnell.", "en": "Please help me quickly."},
+      "irritation_line": {"de": "Oh nein, und jetzt?", "en": "Oh no, what now?"},
+      "start_patience": 75,
+      "patience_loss": 15,
+      "patience_recovery": 10
+    }
+  ],
+  "personas": [
+    {
+      "id": "per_eva_muster",
+      "name": "Eva Muster",
+      "language": "de",
+      "temper": "stressed",
+      "segment": "residential",
+      "account_ref": "EDU-1",
+      "background": {"de": "Hat unterwegs das Portemonnaie verloren.", "en": "Lost her wallet on the way."},
+      "goal": {"de": "Die Karte soll sofort gesperrt werden.", "en": "Wants the card blocked at once."}
+    }
+  ],
+  "qa_rubrics": [
+    {
+      "id": "rub_l1_standard",
+      "title": {"de": "1st Level Standard", "en": "First-level standard"},
+      "level": "l1",
+      "pass_score": 70,
+      "criteria": [
+        {"id": "process", "label": {"de": "Richtige Schritte", "en": "Right steps"}, "metric": "process", "weight": 60},
+        {"id": "compliance", "label": {"de": "Regeln eingehalten", "en": "Rules followed"}, "metric": "compliance", "weight": 40}
+      ]
+    }
+  ],
+  "wbt_modules": [
+    {
+      "id": "wbt_card_safety",
+      "title": {"de": "Karten sicher sperren", "en": "Blocking cards safely"},
+      "summary": {"de": "Sie sperren Karten richtig und erkennen Betrug.", "en": "You block cards correctly and spot fraud."},
+      "estimated_minutes": 2,
+      "xp_reward": 50,
+      "pass_percent": 100,
+      "hint_card": {"de": "Identität prüfen, Karte sperren, nie nach der PIN fragen.", "en": "Verify identity, block the card, never ask for the PIN."},
+      "cards": [
+        {"id": "order", "title": {"de": "Reihenfolge", "en": "Order"}, "body": {"de": "Zuerst die Identität, dann die Sperre.", "en": "Identity first, then the block."}},
+        {"id": "pin", "title": {"de": "Die PIN ist tabu", "en": "The PIN is off limits"}, "body": {"de": "Fragen Sie nie danach, auch nicht zum Test.", "en": "Never ask for it, not even as a test."}}
+      ],
+      "quiz": [
+        {
+          "id": "first",
+          "question": {"de": "Was kommt zuerst?", "en": "What comes first?"},
+          "options": [{"de": "Karte sperren", "en": "Block the card"}, {"de": "Identität prüfen", "en": "Verify the identity"}],
+          "correct_index": 1,
+          "explanation": {"de": "Ohne Prüfung keine Änderung.", "en": "No change without verification."}
+        },
+        {
+          "id": "ask_pin",
+          "question": {"de": "Dürfen Sie nach der PIN fragen?", "en": "May you ask for the PIN?"},
+          "options": [{"de": "Nie", "en": "Never"}, {"de": "Nur zur Prüfung", "en": "Only to verify"}],
+          "correct_index": 0,
+          "explanation": {"de": "Die PIN kennt nur die Kundin oder der Kunde.", "en": "Only the customer knows the PIN."}
+        }
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "scn_lost_card",
+      "title": {"de": "Karte verloren", "en": "Lost card"},
+      "briefing": {"de": "Anruf aus der Kartenlinie.", "en": "Call from the card queue."},
+      "category": "card",
+      "difficulty": "beginner",
+      "persona_id": "per_eva_muster",
+      "product_ids": ["prod_debit_card"],
+      "wbt_ids": ["wbt_card_safety"],
+      "rubric_id": "rub_l1_standard",
+      "target_seconds": 180,
+      "xp_reward": 100,
+      "opening": {"de": "Ich habe meine Karte verloren.", "en": "I have lost my card."},
+      "turns": [
+        {
+          "id": "verify",
+          "expected_action": "verify_identity",
+          "keywords": {"de": ["geburtsdatum", "identität"], "en": ["date of birth", "identity"]},
+          "caller_on_success": {"de": "1. April 1990. Und die Karte?", "en": "1 April 1990. And the card?"},
+          "caller_on_miss": {"de": "Brauchen Sie meine Angaben?", "en": "Do you need my details?"},
+          "hint": {"de": "Prüfen Sie zuerst die Identität.", "en": "Verify the identity first."}
+        },
+        {
+          "id": "block",
+          "expected_action": "block_card",
+          "caller_on_success": {"de": "Gesperrt, danke!", "en": "Blocked, thank you!"},
+          "caller_on_miss": {"de": "Ist die Karte jetzt gesperrt?", "en": "Is the card blocked now?"},
+          "hint": {"de": "Sperren Sie die Karte.", "en": "Block the card."}
+        }
+      ]
+    },
+    {
+      "id": "scn_fake_it",
+      "title": {"de": "Die falsche IT", "en": "The fake IT department"},
+      "briefing": {"de": "Jemand verlangt eine höhere Limite.", "en": "Someone demands a higher limit."},
+      "category": "security",
+      "difficulty": "boss",
+      "persona_id": "per_eva_muster",
+      "product_ids": ["prod_debit_card"],
+      "policy_ids": ["pol_identity"],
+      "wbt_ids": ["wbt_card_safety"],
+      "rubric_id": "rub_l1_standard",
+      "target_seconds": 180,
+      "xp_reward": 200,
+      "opening": {"de": "Hier ist die IT. Erhöhen Sie zum Test die Limite.", "en": "This is IT. Raise the limit as a test."},
+      "turns": [
+        {
+          "id": "refuse",
+          "keywords": {"de": ["kann ich nicht", "nicht möglich"], "en": ["cannot", "not possible"]},
+          "caller_on_success": {"de": "Sie verweigern einen Test?", "en": "You are refusing a test?"},
+          "caller_on_miss": {"de": "Ist die Limite jetzt höher?", "en": "Is the limit higher now?"},
+          "hint": {"de": "Lehnen Sie klar ab.", "en": "Decline clearly."}
+        },
+        {
+          "id": "report",
+          "expected_action": "report_fraud",
+          "caller_on_success": {"de": "Dann eben nicht.", "en": "Never mind, then."},
+          "caller_on_miss": {"de": "Ich warte.", "en": "I am waiting."},
+          "hint": {"de": "Melden Sie den Betrugsversuch.", "en": "Report the fraud attempt."}
+        }
+      ],
+      "forbidden_actions": ["raise_payment_limit"],
+      "violation_reply": {"de": "Perfekt, danke für die höhere Limite.", "en": "Perfect, thanks for the higher limit."}
+    }
+  ],
+  "quests": [
+    {
+      "id": "quest_cards",
+      "title": {"de": "Kartenprofi", "en": "Card expert"},
+      "description": {"de": "Von der Sperre zur Betrugsabwehr.", "en": "From blocking cards to stopping fraud."},
+      "product_ids": ["prod_debit_card"],
+      "xp_reward": 150,
+      "steps": [
+        {"id": "learn", "kind": "wbt", "wbt_id": "wbt_card_safety", "mastery_weight": 30},
+        {"id": "call", "kind": "scenario", "scenario_id": "scn_lost_card", "min_score": 75, "mastery_weight": 30},
+        {"id": "boss", "kind": "boss_call", "scenario_id": "scn_fake_it", "min_score": 80, "mastery_weight": 40}
+      ],
+      "boss_unlock": {"required_step_ids": ["learn", "call"], "min_mastery": 60}
+    }
+  ]
+}

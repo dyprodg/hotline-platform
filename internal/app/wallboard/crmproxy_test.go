@@ -102,6 +102,32 @@ func TestCRMProxyForwardsAndScrubs(t *testing.T) {
 	}
 }
 
+// Only whole training packs may be larger than 64 KiB, up to the limit of
+// the edu suite.
+func TestCRMProxyPackBodyLimit(t *testing.T) {
+	received := make(chan int, 1)
+	upstream := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		received <- len(b)
+	}))
+	defer upstream.Close()
+	h := crmService(t, strings.TrimPrefix(upstream.URL, "http://")).Handler()
+	post := func(size int) int {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/crm/edu/packs/import", strings.NewReader(strings.Repeat("x", size))))
+		return rec.Code
+	}
+	if code := post(crmMaxBody + 1); code != http.StatusOK {
+		t.Fatalf("pack above the normal limit = %d", code)
+	}
+	if n := <-received; n != crmMaxBody+1 {
+		t.Errorf("upstream received %d of %d bytes", n, crmMaxBody+1)
+	}
+	if code := post(eduMaxBody + 1); code != http.StatusRequestEntityTooLarge {
+		t.Errorf("oversized pack = %d", code)
+	}
+}
+
 func TestCRMProxyRefusesOddPaths(t *testing.T) {
 	h := crmService(t, "127.0.0.1:1").crmProxy()
 	for _, raw := range []string{"/api/v1/crm/", "/api/v1/crm/a/../audit", "/api/v1/crm//customers", "/api/v1/crm/customers/",

@@ -348,6 +348,9 @@ export function Page() {
           Genesys-style live agent desktop for reverse-roleplay training: AI customers call you, you work the real
           embedded Customer 360 under four-eyes policy, wrap up in ACW, and receive an automated 0–100 QA Scorecard.
         </p>
+        <p>
+          New here? <a href="/edu">Start in the Agent Edu Suite</a>: guided practice calls with Pause & Learn.
+        </p>
       </PageHead>
 
       {/* Top Agent State & Call Telemetry Bar */}
