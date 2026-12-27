@@ -35,6 +35,12 @@ Text-Sim stays the default. A live call passes the FinOps gate of
 `/api/v1/voice/signed-url`; it has not been tried against the real ElevenLabs
 agent yet, because that costs credits.
 
+In review: Agent Edu Suite v2 (`/edu/workspace`, `/edu/transcripts`,
+`/edu/board`, `/edu/wbt/{pack}/{wbt}`; `internal/app/crm/mod_edu_v2.go`).
+Everything lives in memory. The board needs a works-council agreement before a
+pilot; its aliases can be guessed in a small team. In live voice the transcript
+holds the scripted caller lines, not what the ElevenLabs agent said.
+
 Repository protection (`protect-main`) was updated via `scripts/repo-settings.sh`
 and enforces all nine required checks (`Lint`, `Test`, `Scenarios`, `Security`,
 `Container`, `Kubernetes`, `AWS`, `Web`, `Analyze Go`) plus linear history.

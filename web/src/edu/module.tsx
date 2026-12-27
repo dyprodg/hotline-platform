@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { type Lang, type Module, type Pack, type QuizResult, tx } from "./api.ts";
-import { Chip, Failure, messageOf, Rewards } from "./ui.tsx";
+import { quizGuard, useQuizLock } from "./guard.ts";
+import { Chip, Failure, messageOf, QuizLocked, Rewards } from "./ui.tsx";
 
 export function ModulePlayer(props: {
   module: Module;
@@ -21,6 +22,11 @@ export function ModulePlayer(props: {
   const head = useRef<HTMLHeadingElement>(null);
   const quiz = card >= module.cards.length;
   const step = module.cards[card];
+  const locked = useQuizLock();
+
+  // While the quiz is open, the material in every other tab is closed.
+  const running = quiz && !result;
+  useEffect(() => (running ? quizGuard().start(module.id) : undefined), [running, module.id]);
 
   // The heading takes the focus on every step, so a screen reader reads on.
   useEffect(() => head.current?.focus(), [card, result]);
@@ -50,7 +56,8 @@ export function ModulePlayer(props: {
           {quiz ? "Quiz" : `Card ${card + 1} of ${module.cards.length}`} · about {module.estimated_minutes} min
         </span>
       </p>
-      {!quiz && step && (
+      {!quiz && locked && <QuizLocked />}
+      {!quiz && !locked && step && (
         <article class="edu-card">
           <h3 ref={head} tabIndex={-1} lang={lang}>
             {tx(step.title, lang)}
@@ -105,8 +112,15 @@ export function ModulePlayer(props: {
           <div class="edu-row">
             {!result && (
               <>
-                <button type="button" class="edu-btn" onClick={() => setCard(module.cards.length - 1)}>
-                  Back to the cards
+                <button
+                  type="button"
+                  class="edu-btn"
+                  onClick={() => {
+                    setAnswers({});
+                    setCard(module.cards.length - 1);
+                  }}
+                >
+                  Cancel the quiz, back to the cards
                 </button>
                 <button type="submit" class="edu-btn edu-btn-main" disabled={busy}>
                   Check answers

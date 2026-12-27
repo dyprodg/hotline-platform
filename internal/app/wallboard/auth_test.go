@@ -595,15 +595,18 @@ func TestResponsesAreCounted(t *testing.T) {
 // The edu suite is a site of its own but stays behind the staff login.
 func TestEduPagesNeedASession(t *testing.T) {
 	e := newAuthEnv(t)
-	paths := []string{"/edu", "/edu/desk", "/edu/quests", "/edu/studio"}
+	paths := []string{"/edu", "/edu/workspace", "/edu/desk", "/edu/quests", "/edu/transcripts", "/edu/board", "/edu/studio",
+		"/edu/wbt/wbt_billing", "/edu/wbt/pack_helvetiatel_v1/wbt_billing"}
 	for _, path := range paths {
 		rec := e.do(req{path: path})
 		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/login?next="+url.QueryEscape(path) {
 			t.Errorf("%s = %d to %q, want a redirect to the login", path, rec.Code, rec.Header().Get("Location"))
 		}
 	}
-	if rec := e.do(req{path: "/api/v1/crm/edu/packs"}); rec.Code != http.StatusUnauthorized {
-		t.Errorf("edu API without a session = %d", rec.Code)
+	for _, path := range []string{"/packs", "/board?pack=x", "/recordings?learner=x", "/guard/stream?session=x"} {
+		if rec := e.do(req{path: "/api/v1/crm/edu" + path}); rec.Code != http.StatusUnauthorized {
+			t.Errorf("edu API %s without a session = %d", path, rec.Code)
+		}
 	}
 	c := e.sessionCookie()
 	for _, path := range paths {
@@ -626,7 +629,9 @@ func TestEduPagesNeedASession(t *testing.T) {
 			t.Errorf("the login does not return to %s", next)
 		}
 	}
-	if rec := e.do(req{path: "/edu/admin", cookie: c}); rec.Code != http.StatusNotFound {
-		t.Errorf("/edu/admin = %d", rec.Code)
+	for _, path := range []string{"/edu/admin", "/edu/wbt", "/edu/wbt/", "/edu/wbt/a/b/c", "/edu/wbt/Pack-1/wbt_x", "/edu/wbt/pack_x/", "/edu/wbt/..%2f..%2fetc"} {
+		if rec := e.do(req{path: path, cookie: c}); rec.Code != http.StatusNotFound {
+			t.Errorf("%s = %d, want 404", path, rec.Code)
+		}
 	}
 }

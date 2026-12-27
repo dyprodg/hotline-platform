@@ -440,6 +440,17 @@ type HintCard struct {
 	Text  string `json:"text"`
 }
 
+// CallMode is how the learner talks to the caller.
+type CallMode string
+
+// Call modes.
+const (
+	ModeText CallMode = "text"
+	ModeLive CallMode = "live"
+)
+
+func (CallMode) values() []string { return []string{"text", "live"} }
+
 // PracticeSession is a practice call as the learner sees it.
 type PracticeSession struct {
 	ID              string            `json:"id"`
@@ -447,6 +458,8 @@ type PracticeSession struct {
 	PackID          string            `json:"pack_id"`
 	PackVersion     string            `json:"pack_version"`
 	ScenarioID      string            `json:"scenario_id"`
+	SandboxID       string            `json:"sandbox_id,omitempty"`
+	Mode            CallMode          `json:"mode"`
 	State           SessionState      `json:"state"`
 	Language        Language          `json:"language"`
 	Temper          Temper            `json:"temper"`
@@ -464,6 +477,8 @@ type PracticeSession struct {
 	PausedWBTID     string            `json:"paused_wbt_id,omitempty"`
 	HintCard        *HintCard         `json:"hint_card,omitempty"`
 	UsedLearningAid bool              `json:"used_learning_aid"`
+	OnBreak         bool              `json:"on_break,omitempty"` // timer stopped, see Engine.TakeBreak
+	RecordingID     string            `json:"recording_id,omitempty"`
 	Scorecard       *Scorecard        `json:"scorecard,omitempty"`
 	StartedAt       time.Time         `json:"started_at"`
 	FinishedAt      *time.Time        `json:"finished_at,omitempty"`

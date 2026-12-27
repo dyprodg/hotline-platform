@@ -23,7 +23,7 @@ export function Hub({ pack, lang, progress, learner }: Ctx) {
           </li>
           <li>
             <strong>Works-council friendly</strong>
-            <span>A pseudonym instead of a name, no ranking, no recordings, no manager view.</span>
+            <span>A pseudonym instead of a name and no ranking. Transcripts stay with you; a team leader sees readiness under an alias.</span>
           </li>
           <li>
             <strong>Help is free</strong>
@@ -60,6 +60,11 @@ export function Hub({ pack, lang, progress, learner }: Ctx) {
       </dl>
 
       <nav class="edu-launch" aria-label="Quick launch">
+        <Link href="/edu/workspace">
+          <strong>Agent Workspace</strong>
+          <span>Go ready for simulated calls, or idle and let a short lesson come to you.</span>
+          <em>Open the workspace →</em>
+        </Link>
         <Link href="/edu/desk">
           <strong>Practice Desk</strong>
           <span>{pack.scenarios.length} calls in {pack.languages.length} languages. Pause, learn, resume, get a score.</span>
@@ -77,6 +82,16 @@ export function Hub({ pack, lang, progress, learner }: Ctx) {
             )}
           </span>
           <em>Open the tracks →</em>
+        </Link>
+        <Link href="/edu/transcripts">
+          <strong>Transcripts & Missions</strong>
+          <span>Replay your calls turn by turn and work on what they have shown.</span>
+          <em>Look back →</em>
+        </Link>
+        <Link href="/edu/board">
+          <strong>Suitability Board</strong>
+          <span>Readiness for retention, 2nd level, tech escalation and B2B.</span>
+          <em>See the mandates →</em>
         </Link>
         <Link href="/edu/studio">
           <strong>Authoring Studio</strong>

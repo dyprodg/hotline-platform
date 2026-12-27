@@ -28,6 +28,8 @@ export interface Ctx {
   progress: Progress | null;
   /** Whether the account may change packs; crm-service decides again. */
   author: boolean;
+  /** Whether the account may see the team on the board; null until known. */
+  lead: boolean | null;
   refresh: () => Promise<void>;
   /** Shows a pack that was just saved. */
   saved: (pack: Pack) => void;
@@ -72,6 +74,17 @@ export function Failure({ error }: { error: string }) {
       ■ {error}
     </p>
   ) : null;
+}
+
+/** Stands where learning material was while a quiz runs in another tab. */
+export function QuizLocked({ page = false }: { page?: boolean }) {
+  const Heading = page ? "h1" : "h2"; // in place of a whole page it is the page's heading
+  return (
+    <section class="edu-panel edu-locked" role="alert" data-testid="edu-locked">
+      <Heading>◆ Closed for fair play</Heading>
+      <p>A quiz is running in another tab or window. Learning material opens again by itself as soon as the quiz has ended.</p>
+    </section>
+  );
 }
 
 export const messageOf = (err: unknown): string => (err instanceof Error ? err.message : "Something went wrong.");

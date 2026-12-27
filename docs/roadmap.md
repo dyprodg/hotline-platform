@@ -244,8 +244,9 @@ hash-chained audit log (`inbox.auto_resolve_decided`, audited only).
 ## Stage v6: Agent Edu Suite
 
 Onboarding for new agents: practice calls against a scripted caller, micro
-lessons during a paused call, quests per product family and a studio for
-trainers. Everything specific to a client lives in one `edu-pack.v1` document
+lessons during a paused call, quests per product family, a studio for
+trainers, transcripts with missions, a mandate matrix and a simulated agent
+workspace. Everything specific to a client lives in one `edu-pack.v1` document
 ([specification](edu-pack-spec.md)). Synthetic data and pseudonyms only, no
 ranking, no model call except in the optional live voice mode. Packs, calls and progress live in memory. No new Go or
 npm dependency, no `style=` attribute, no DNS, Caddy or Helm change.
@@ -257,5 +258,11 @@ npm dependency, no `style=` attribute, no DNS, Caddy or Helm change.
 | Wave EDU-2, pages: `/edu`, `/edu/desk`, `/edu/quests`, `/edu/studio` as a site of their own (`web/src/edu/`, lazy chunk from `main.tsx`) | 🔨 in review | Vitest `src/edu/edu.test.tsx`, `test/csp.test.ts`; Playwright `e2e/edu.spec.ts` and `e2e/pages.spec.ts` (axe, phone and desktop); `scripts/budget.ts`: shell JS 17937 B of 18000 B gz, shell CSS 8779 B of 9000 B gz |
 | Live voice on `/edu/desk`: speak with the ElevenLabs caller agent (microphone up, voice down, barge-in, live transcript, mute, hold during Pause & Learn, hang-up at the budget limit), Text-Sim (0 CHF) as default and fallback, graded by the same engine (`web/src/edu/voice.ts`, `live.tsx`) | 🔨 in review | Vitest `src/edu/voice.test.ts`, `src/edu/edu.test.tsx`; Playwright `e2e/edu-voice.spec.ts` (synthetic microphone, ElevenLabs played by the test); `TestEduPagesNeedASession` (CSP and Permissions-Policy on `/edu/*`); `scripts/budget.ts`: shell JS 17937 B of 18000 B gz, shell CSS 8779 B of 9000 B gz |
 | Owner: one live call on `/edu/desk` against the real agent, and allow the `language` override of the caller agent so that it greets in the language of the call | ⬜ owner only | — |
+| v2, sandboxes: deep-cloned, resettable copy of a starter pack per learner (`internal/edu/staging.go`, `/v1/edu/sandboxes`) | 🔨 in review | `TestEduSandboxIsIsolated`, `TestEduSandboxAndRecordingRoutes`, `TestEduSandboxResetRoute` |
+| v2, transcripts: text recording of every finished call with rubric hits and misses, step-by-step calibration replay, missions assigned from the misses (`internal/edu/transcripts.go`, `/edu/transcripts`) | 🔨 in review | `TestEduRecordingAndMissions`, `TestEduMissionSelfReport`, `TestEduRecordingLimitPerLearner`; Vitest `src/edu/edu-v2.test.tsx`; Playwright `e2e/edu-v2.spec.ts` |
+| v2, aptitude questions during a call with the clock stopped, and the Suitability Board: readiness per mandate under an alias, sorted by alias, team view for supervisors and administrators only (`internal/edu/aptitude.go`, `/edu/board`) | 🔨 in review | `TestEduAptitudeBank`, `TestEduAptitudeNeverTouchesTheCall`, `TestEduBreakEndsWithTheNextStep`, `TestEduAptitudeDrawsFreshQuestionsFirst`, `TestEduBoard`, `TestEduAptitudeAndBoardRoutes` |
+| v2, fair play: a running quiz closes learning material in the other tabs of the browser, over SSE and BroadcastChannel (`internal/edu/guard.go`, `web/src/edu/guard.ts`) | 🔨 in review | `TestEduGuard`, `TestEduGuardStream`; Vitest `src/edu/edu-v2.test.tsx`; Playwright `e2e/edu-v2.spec.ts` with three tabs |
+| v2, lesson permalinks `/edu/wbt/{pack}/{wbt}` with copy-link, mandatory campaigns, and `/edu/workspace` with presence, Sim Idle push and simulated calls (`internal/edu/workspace.go`) | 🔨 in review | `TestEduCampaigns`, `TestEduSimIdlePush`, `TestEduReadyOffersCalls`, `TestEduCampaignAndWorkspaceRoutes`, `TestEduPagesNeedASession`; Playwright `e2e/edu-v2.spec.ts`, `e2e/pages.spec.ts` (axe, phone and desktop); `scripts/budget.ts`: shell JS 17945 B of 18000 B gz, shell CSS 8779 B of 9000 B gz |
+| Right answers stay on the server: the pack sent to the browser still contains `correct_index`, so the fair-play lock stops looking up, not developer tools | ⬜ open | — |
 | Keeping packs and progress across restarts | ⬜ open | — |
-| Owner decision: works-council agreement on who may see progress, for how long and for what purpose, before a pilot | ⬜ owner only | — |
+| Owner decision: works-council agreement on who may see progress and the Suitability Board, for how long and for what purpose, before a pilot | ⬜ owner only | — |

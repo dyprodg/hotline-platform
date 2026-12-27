@@ -399,7 +399,7 @@ describe("/edu/desk with live voice", () => {
     expect(socket.chunks).toHaveLength(1);
 
     fireEvent.click(button(new RegExp(PACK.actions[0]!.label.en!)));
-    await waitFor(() => expect(turns()).toEqual([{ reply: "Good morning. Your date of birth, please?", action: "verify_identity" }]));
+    await waitFor(() => expect(turns()).toEqual([{ reply: "Good morning. Your date of birth, please?", action: "verify_identity", mode: "live" }]));
     await waitFor(() => expect(String(socket.of("contextual_update").at(-1)!["text"])).toContain("1 April 1990. And the card?"));
     expect(container.querySelector("[style]")).toBeNull();
 

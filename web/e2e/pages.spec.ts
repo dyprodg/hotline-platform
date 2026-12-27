@@ -117,6 +117,37 @@ const PAGES: PageCase[] = [
     },
   },
   {
+    path: "/edu/workspace",
+    heading: "Agent Workspace",
+    ready: (page) => expect(page.getByTestId("edu-presence")).not.toHaveText("Loading…"),
+    open: async (page) => {
+      // Away and back opens a new idle window, whatever the test before did.
+      await page.getByRole("button", { name: "Offline" }).click();
+      await expect(page.getByTestId("edu-presence")).toHaveText(/Offline/);
+      await page.getByRole("button", { name: "Sim Idle" }).click();
+      await expect(page.getByRole("alertdialog")).toBeVisible();
+    },
+  },
+  {
+    path: "/edu/transcripts",
+    heading: "Transcripts & Missions",
+    ready: (page) => expect(page.getByText("No call is recorded yet.")).toBeVisible(),
+  },
+  {
+    path: "/edu/board",
+    heading: "Suitability Board",
+    ready: (page) => expect(page.getByTestId("edu-team")).toBeVisible(),
+    open: async (page) => {
+      await page.getByRole("button", { name: "Pseudonymised learners" }).click();
+      await expect(page.getByRole("heading", { name: "Mandate matrix" })).toBeVisible();
+    },
+  },
+  {
+    path: "/edu/wbt/pack_helvetiatel_v1/wbt_billing",
+    heading: "Rechnungen klären",
+    ready: (page) => expect(page.getByRole("button", { name: "Next card" })).toBeVisible(),
+  },
+  {
     path: "/edu/quests",
     heading: "Catalog Quests",
     ready: (page) => expect(page.getByText("Locked", { exact: true }).first()).toBeVisible(),

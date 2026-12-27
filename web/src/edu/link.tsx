@@ -28,6 +28,16 @@ export function onMove(listener: () => void): () => void {
   };
 }
 
+/** The fixed address of a lesson. */
+export const wbtPath = (pack: string, wbt: string): string => `/edu/wbt/${pack}/${wbt}`;
+
+/** The lesson of /edu/wbt/{pack}/{wbt} or /edu/wbt/{wbt}; as in static.go. */
+export function wbtRoute(path: string): { pack?: string; wbt: string } | null {
+  const [, first, second] = /^\/edu\/wbt\/([a-z][a-z0-9_]+)(?:\/([a-z][a-z0-9_]+))?$/.exec(path) ?? [];
+  if (!first) return null;
+  return second ? { pack: first, wbt: second } : { wbt: first };
+}
+
 export function Link(props: { href: string; class?: string; current?: boolean; children: ComponentChildren }) {
   return (
     <a

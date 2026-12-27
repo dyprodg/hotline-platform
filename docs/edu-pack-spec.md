@@ -60,9 +60,11 @@ Three properties hold for every pack:
 
 ### REST API and pages
 
-`crm-service` serves the suite at `/v1/edu/*` (`internal/app/crm/mod_edu.go`),
-the browser reaches it at `/api/v1/crm/edu/*` behind the staff login. The
-pages are `/edu`, `/edu/desk`, `/edu/quests` and `/edu/studio`.
+`crm-service` serves the suite at `/v1/edu/*` (`internal/app/crm/mod_edu.go`,
+`mod_edu_v2.go`), the browser reaches it at `/api/v1/crm/edu/*` behind the staff login. The
+pages are `/edu`, `/edu/workspace`, `/edu/desk`, `/edu/quests`,
+`/edu/transcripts`, `/edu/board`, `/edu/studio` and one permalink per lesson:
+`/edu/wbt/{pack}/{wbt}` or, for the first pack that has it, `/edu/wbt/{wbt}`.
 
 | Route | Use |
 | --- | --- |
@@ -75,6 +77,15 @@ pages are `/edu`, `/edu/desk`, `/edu/quests` and `/edu/studio`.
 | `GET /progress?learner=…&pack=…` | progress of one pseudonym |
 | `POST /wbts/submit` | a quiz outside a call |
 | `POST /sessions`, `GET /sessions/{id}`, `POST /sessions/{id}/turn`, `/pause`, `/quiz`, `/resume`, `/finish` | a practice call |
+| `POST /sessions/{id}/break` | stops and restarts the call clock, for an aptitude question |
+| `POST /sandboxes`, `GET /sandboxes/{id}`, `POST /sandboxes/{id}/reset` | a learner's own copy of the pack's practice state |
+| `GET /recordings?learner=…`, `GET /recordings/{id}` | transcripts with rubric hits and misses |
+| `GET /missions?learner=…`, `POST /missions/{id}/complete` | missions from missed steps |
+| `GET /aptitude/next?learner=…`, `POST /aptitude/answer` | one aptitude question; never changes the call |
+| `GET /board?learner=…`, `GET /board` | own readiness; the team under aliases (supervisors, administrators) |
+| `GET /campaigns`, `POST /campaigns` | mandatory lessons; writing needs an authoring role |
+| `GET /workspace`, `POST /workspace/presence`, `POST /workspace/offer` | presence, pushed lessons and simulated calls |
+| `GET /guard/stream`, `GET /guard/status`, `POST /guard/quiz-start`, `POST /guard/quiz-end` | fair-play lock across tabs |
 
 An invalid pack is answered with 422 and its `issues`. Every signed-in role may
 practise; product managers, supervisors and administrators may write packs.
@@ -678,8 +689,12 @@ that as follows:
 - Learners are known by a pseudonym. The engine refuses ids with spaces, dots
   or `@`, which keeps out full names and e-mail addresses; it cannot tell that
   `anna` is a name.
-- Progress belongs to one learner. There is no ranking and no comparison
-  between learners in this package.
+- Progress and transcripts belong to one learner; whoever has the pseudonym can
+  read them, so it is never shown to others.
+- The Suitability Board shows a team leader readiness per mandate, open
+  missions and the number of recordings, under an alias and sorted by alias.
+  There is no ranking and no transcript. In a small team an alias can still be
+  guessed.
 - Pausing to learn never lowers a score, and the streak has no calendar.
 - Every score can be traced to the rubric, the recorded actions and the
   coaching hints.
