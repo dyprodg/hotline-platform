@@ -3,9 +3,10 @@
 import { useRef, useState } from "preact/hooks";
 
 import { eduApi, type Lang, type Module, type Pack, type Progress, type Quest, type QuestStep, tx } from "./api.ts";
-import { Link } from "./link.tsx";
+import { Link, wbtPath } from "./link.tsx";
 import { ModulePlayer } from "./module.tsx";
 import { Bar, Chip, type Ctx, Panel } from "./ui.tsx";
+import { CopyLink } from "./wbt.tsx";
 
 const stepTitle = (pack: Pack, step: QuestStep, lang: Lang): string =>
   tx(
@@ -79,11 +80,14 @@ export function Quests(ctx: Ctx) {
                 return (
                   <li key={m.id}>
                     <div>
-                      <strong lang={lang}>{tx(m.title, lang)}</strong>
+                      <strong lang={lang}>
+                        <Link href={wbtPath(pack.id, m.id)}>{tx(m.title, lang)}</Link>
+                      </strong>
                       <span lang={lang}>{tx(m.summary, lang)}</span>
                       <span class="edu-note">
                         {m.estimated_minutes} min · {m.quiz.length} questions · {done ? "✓ passed" : `${m.xp_reward} XP`}
                       </span>
+                      <CopyLink pack={pack.id} wbt={m.id} title={tx(m.title, lang)} />
                     </div>
                     <button
                       type="button"

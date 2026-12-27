@@ -4,23 +4,28 @@
 // score comes from the same engine in both modes.
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { AptitudeCard } from "./aptitude.tsx";
 import {
   type ActionResult,
+  type AptitudeQuestion,
   type Delta,
   type Difficulty,
   EduError,
   eduApi,
   type Lang,
   LEVELS,
+  type Mission,
   type Pack,
   type PracticeSession,
   recall,
   remember,
+  type Sandbox,
   type Scenario,
   type Scorecard,
   type Temper,
   tx,
 } from "./api.ts";
+import { useQuizLock } from "./guard.ts";
 import { Link } from "./link.tsx";
 import { callerBrief, type Line, type Mode, ModeSwitch, settles, VoiceBar } from "./live.tsx";
 import { ModulePlayer } from "./module.tsx";
@@ -43,6 +48,9 @@ const VOICE_END: Record<EndReason, string> = {
 const GO_ON = "The call goes on as Text-Sim (0 CHF).";
 /** Time for the last words of the caller once the call is over. */
 const GOODBYE_MS = 12_000;
+/** At most this many aptitude questions in one call, each after a right step. */
+const MAX_APTITUDE = 2;
+const APTITUDE_CHANCE = 0.5;
 /** The longest reply the engine takes. */
 const MAX_REPLY = 2000;
 
@@ -53,7 +61,7 @@ export function clock(seconds: number): string {
 
 /** Call time: the server's figure plus the time since it arrived, while the call runs. */
 function useCallTime(session: PracticeSession, received: number): number {
-  const running = session.state === "active" && !session.call_ended;
+  const running = session.state === "active" && !session.call_ended && !session.on_break;
   const [now, setNow] = useState(received);
   useEffect(() => {
     setNow(performance.now());
@@ -76,6 +84,8 @@ export function Desk(ctx: Ctx) {
   const key = `edu.session.${pack.id}`;
   const [live, setLive] = useState<Live | null>(null);
   const [delta, setDelta] = useState<Delta | null>(null);
+  const [missions, setMissions] = useState<Mission[]>([]);
+  const [aptitude, setAptitude] = useState(() => recall("edu.aptitude") === "on");
   const [restoring, setRestoring] = useState(() => recall(key, tabStorage) !== "");
   const [error, setError] = useState("");
   // Costs money, so it is never remembered: a reload starts in Text-Sim.
@@ -110,6 +120,7 @@ export function Desk(ctx: Ctx) {
     remember(key, "", tabStorage);
     setLive(null);
     setDelta(null);
+    setMissions([]);
   };
 
   return (
@@ -120,7 +131,19 @@ export function Desk(ctx: Ctx) {
       </header>
       <Failure error={error} />
       {restoring && <p role="status">Loading your call…</p>}
-      {!restoring && !(live && scenario) && <Picker {...ctx} mode={mode} onMode={setMode} onStart={show} />}
+      {!restoring && !(live && scenario) && (
+        <Picker
+          {...ctx}
+          mode={mode}
+          onMode={setMode}
+          aptitude={aptitude}
+          onAptitude={(on) => {
+            setAptitude(on);
+            remember("edu.aptitude", on ? "on" : "");
+          }}
+          onStart={show}
+        />
+      )}
       {live && scenario && live.session.state !== "finished" && (
         <Call
           pack={pack}
@@ -128,17 +151,20 @@ export function Desk(ctx: Ctx) {
           live={live}
           mode={mode}
           onMode={setMode}
+          aptitude={aptitude}
+          learner={ctx.learner}
           onSession={show}
           onLearned={() => void refresh()}
-          onFinish={(session, d) => {
+          onFinish={(session, d, assigned) => {
             show(session);
             setDelta(d);
+            setMissions(assigned);
             void refresh();
           }}
         />
       )}
       {live && scenario && live.session.state === "finished" && live.session.scorecard && (
-        <Score pack={pack} scenario={scenario} session={live.session} card={live.session.scorecard} delta={delta} onAgain={leave} />
+        <Score pack={pack} scenario={scenario} session={live.session} card={live.session.scorecard} delta={delta} missions={missions} onAgain={leave} />
       )}
     </>
   );
@@ -149,7 +175,67 @@ interface ModeProps {
   onMode: (mode: Mode) => void;
 }
 
-function Picker({ pack, lang, learner, progress, mode, onMode, onStart }: Ctx & ModeProps & { onStart: (session: PracticeSession) => void }) {
+const sandboxKey = (pack: Pack) => `edu.sandbox.${pack.id}`;
+
+/** A private copy of the pack: it keeps what calls have done until a reset. */
+function SandboxBox({ pack, learner, onError }: { pack: Pack; learner: string; onError: (message: string) => void }) {
+  const [box, setBox] = useState<Sandbox | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const id = recall(sandboxKey(pack));
+    if (!id) return;
+    eduApi.sandbox(id).then(setBox, (err: unknown) => {
+      if (err instanceof EduError && err.status === 404) remember(sandboxKey(pack), "");
+    });
+  }, [pack.id]);
+  const run = async (work: () => Promise<Sandbox | null>) => {
+    if (busy) return;
+    setBusy(true);
+    onError("");
+    try {
+      const next = await work();
+      remember(sandboxKey(pack), next?.id ?? "");
+      setBox(next);
+    } catch (err) {
+      onError(messageOf(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const actions = box ? Object.values(box.state.accounts).reduce((n, a) => n + a.length, 0) : 0;
+  return (
+    <div class="edu-sandbox" role="group" aria-label="Sandbox" data-testid="edu-sandbox">
+      <span>
+        <strong>{box ? "● My sandbox" : "○ No sandbox"}</strong>
+        <span class="edu-note">
+          {box
+            ? ` v${box.template_version} · ${box.state.calls} calls · ${actions} CRM actions · reset ${box.reset_count}×`
+            : " Calls play on the shared pack, which practice never changes."}
+        </span>
+      </span>
+      <span class="edu-row">
+        {box && (
+          <button type="button" class="edu-btn edu-btn-small" disabled={busy} onClick={() => void run(() => eduApi.resetSandbox(box.id))}>
+            Reset sandbox
+          </button>
+        )}
+        <button type="button" class="edu-btn edu-btn-small" disabled={busy} onClick={() => void run(() => eduApi.createSandbox(learner, pack.id))}>
+          {box ? "Fresh copy of the pack" : "Create my sandbox"}
+        </button>
+        {box && (
+          <button type="button" class="edu-btn edu-btn-small" disabled={busy} onClick={() => void run(async () => null)}>
+            Leave sandbox
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}
+
+function Picker(
+  props: Ctx & ModeProps & { aptitude: boolean; onAptitude: (on: boolean) => void; onStart: (session: PracticeSession) => void },
+) {
+  const { pack, lang, learner, progress, mode, onMode, onStart } = props;
   const [picked, setPicked] = useState(() => {
     const asked = new URLSearchParams(location.search).get("scenario");
     return (pack.scenarios.find((s) => s.id === asked) ?? pack.scenarios[0])?.id ?? "";
@@ -164,27 +250,49 @@ function Picker({ pack, lang, learner, progress, mode, onMode, onStart }: Ctx & 
   const persona = pack.personas.find((p) => p.id === scenario?.persona_id);
   const locked = (s: Scenario) => s.difficulty === "boss" && !progress?.unlocked_boss_scenarios.includes(s.id);
 
-  const start = async (event: Event) => {
-    event.preventDefault();
+  const start = async (event?: Event) => {
+    event?.preventDefault();
     if (!scenario || busy) return;
     setBusy(true);
     setError("");
+    const options = {
+      learner_id: learner,
+      pack_id: pack.id,
+      scenario_id: scenario.id,
+      ...(language && { language }),
+      ...(temper && { temper }),
+      ...(level && scenario.difficulty !== "boss" && { difficulty: level }),
+    };
+    const box = recall(sandboxKey(pack));
     try {
-      onStart(
-        await eduApi.start({
-          learner_id: learner,
-          pack_id: pack.id,
-          scenario_id: scenario.id,
-          ...(language && { language }),
-          ...(temper && { temper }),
-          ...(level && scenario.difficulty !== "boss" && { difficulty: level }),
-        }),
-      );
+      const begin = async () => {
+        if (!box) return eduApi.start(options);
+        try {
+          return await eduApi.start({ ...options, sandbox_id: box });
+        } catch (err) {
+          // A sandbox makes room for others or ends with a restart. The call
+          // itself does not need one.
+          if (!(err instanceof EduError && err.status === 404)) throw err;
+          remember(sandboxKey(pack), "");
+          return eduApi.start(options);
+        }
+      };
+      onStart(await begin());
     } catch (err) {
       setError(messageOf(err));
       setBusy(false);
     }
   };
+
+  // The workspace has answered the call already. Only once: the address must
+  // not take the next call by itself.
+  useEffect(() => {
+    const query = new URLSearchParams(location.search);
+    if (!query.has("start")) return;
+    query.delete("start");
+    history.replaceState(null, "", `${location.pathname}?${query}`);
+    if (scenario && scenario.id === query.get("scenario") && !locked(scenario)) void start();
+  }, []);
 
   return (
     <form class="edu-picker" onSubmit={start}>
@@ -260,6 +368,15 @@ function Picker({ pack, lang, learner, progress, mode, onMode, onStart }: Ctx & 
               : "Difficulty changes how fast the caller loses patience and the target time, never the grading."}
           </p>
           <ModeSwitch mode={mode} onMode={onMode} />
+          <label class="edu-option">
+            <input type="checkbox" checked={props.aptitude} onChange={(e) => props.onAptitude(e.currentTarget.checked)} />
+            <span>
+              Ask me aptitude questions between the steps
+              <span class="edu-note"> Voluntary, only in Text-Sim. They count for the suitability board, never for the call.</span>
+            </span>
+          </label>
+          <SandboxBox pack={pack} learner={learner} onError={setError} />
+          <p class="edu-note">● The call is recorded as text, for your own replay. A team leader sees that there was a call, not what was said.</p>
           <Failure error={error} />
           {locked(scenario) ? (
             <p class="edu-lock">
@@ -280,9 +397,11 @@ function Call(props: ModeProps & {
   pack: Pack;
   scenario: Scenario;
   live: Live;
+  aptitude: boolean;
+  learner: string;
   onSession: (session: PracticeSession) => void;
   onLearned: () => void;
-  onFinish: (session: PracticeSession, delta: Delta) => void;
+  onFinish: (session: PracticeSession, delta: Delta, missions: Mission[]) => void;
 }) {
   const { pack, scenario, live, mode, onSession } = props;
   const { session } = live;
@@ -306,6 +425,9 @@ function Call(props: ModeProps & {
   const [lines, setLines] = useState<Line[]>(session.transcript);
   const [voice, setVoice] = useState<VoiceStatus | null>(null);
   const [notice, setNotice] = useState("");
+  const [question, setQuestion] = useState<AptitudeQuestion | null>(null);
+  const questions = useRef(0);
+  const closed = useQuizLock();
   const client = useRef<ElevenLabsVoiceClient | null>(null);
   /** What was said since the last graded step. */
   const said = useRef("");
@@ -375,6 +497,29 @@ function Call(props: ModeProps & {
     }
   };
 
+  // After a reload the question is gone, so its break ends as well.
+  useEffect(() => {
+    if (session.on_break) eduApi.takeBreak(session.id, false).then(adopt, () => {});
+  }, []);
+
+  /** Now and then a question between two steps; the clock stops first. */
+  const maybeAsk = async (id: string) => {
+    if (!props.aptitude || questions.current >= MAX_APTITUDE || Math.random() >= APTITUDE_CHANCE) return;
+    try {
+      adopt(await eduApi.takeBreak(id, true));
+      setQuestion(await eduApi.nextAptitude(props.learner, lang));
+      questions.current++;
+    } catch {
+      // The call matters more than the question.
+      await eduApi.takeBreak(id, false).then(adopt, () => {});
+    }
+  };
+  const endQuestion = () =>
+    void run(async () => {
+      setQuestion(null);
+      adopt(await eduApi.takeBreak(session.id, false));
+    });
+
   useEffect(() => {
     if (mode !== "live") return;
     setAction(""); // a click runs an action here, nothing stays picked
@@ -397,7 +542,7 @@ function Call(props: ModeProps & {
       const text = said.current;
       said.current = "";
       try {
-        const result = await eduApi.turn(before.id, text.slice(-MAX_REPLY).trim(), code);
+        const result = await eduApi.turn(before.id, text.slice(-MAX_REPLY).trim(), code, "live");
         setHint(result.hint ?? "");
         if (code) add({ speaker: "agent", text: "", action_code: code });
         adopt(result.session);
@@ -452,6 +597,7 @@ function Call(props: ModeProps & {
       setAction("");
       setLines((all) => [...all, ...result.session.transcript.slice(session.transcript.length)]);
       adopt(result.session);
+      if (result.turn_completed && !result.session.call_ended) await maybeAsk(session.id);
       field.current?.focus();
     });
   };
@@ -486,11 +632,11 @@ function Call(props: ModeProps & {
       await steps.current;
       if (said.current && !now.current.session.call_ended) {
         // Good wording counts even when its step was never completed.
-        await eduApi.turn(session.id, said.current.slice(-MAX_REPLY).trim(), "").catch(() => {});
+        await eduApi.turn(session.id, said.current.slice(-MAX_REPLY).trim(), "", "live").catch(() => {});
         said.current = "";
       }
       const result = await eduApi.finish(session.id);
-      props.onFinish(result.session, result.delta);
+      props.onFinish(result.session, result.delta, result.missions ?? []);
     });
 
   const label = (code: string) => tx(pack.actions.find((a) => a.code === code)?.label, lang) || code;
@@ -499,8 +645,8 @@ function Call(props: ModeProps & {
   return (
     <div class="edu-desk" data-state={session.state}>
       <section class="edu-status" aria-label="Call status">
-        <div class="edu-timer" data-testid="edu-timer" data-frozen={paused || session.call_ended}>
-          <span>{paused ? "❚❚ Clock frozen" : session.call_ended ? "Call ended" : "● On call"}</span>
+        <div class="edu-timer" data-testid="edu-timer" data-frozen={paused || session.call_ended || session.on_break === true}>
+          <span>{paused || session.on_break ? "❚❚ Clock frozen" : session.call_ended ? "Call ended" : "● On call"}</span>
           <strong role="timer" aria-label="Call time">
             {clock(seconds)}
           </strong>
@@ -524,7 +670,7 @@ function Call(props: ModeProps & {
             Step {session.turn_index} of {session.turns_total}
           </span>
         </div>
-        {!paused && !session.call_ended && (
+        {!paused && !session.call_ended && !question && (
           <div class="edu-pause">
             {modules.length > 1 && (
               <label>
@@ -546,7 +692,7 @@ function Call(props: ModeProps & {
         )}
       </section>
 
-      {!paused && !session.call_ended && <ModeSwitch mode={mode} onMode={props.onMode} disabled={busy} />}
+      {!paused && !session.call_ended && <ModeSwitch mode={mode} onMode={props.onMode} disabled={busy || question !== null} />}
       {mode === "live" && (voice || !session.call_ended) && (
         <VoiceBar
           status={voice}
@@ -619,6 +765,8 @@ function Call(props: ModeProps & {
                   Show my scorecard
                 </button>
               </div>
+            ) : question ? (
+              <AptitudeCard key={question.id} question={question} learner={props.learner} onDone={endQuestion} />
             ) : (
               <form class="edu-composer" onSubmit={send}>
                 <label for="edu-reply">{mode === "live" ? "Speak, or type your reply" : "Your reply"}</label>
@@ -658,7 +806,7 @@ function Call(props: ModeProps & {
               <section class="edu-panel edu-hint" aria-labelledby="edu-hint-h" data-testid="edu-hint">
                 <h2 id="edu-hint-h">Hint card</h2>
                 <strong lang={lang}>{session.hint_card.title}</strong>
-                <p lang={lang}>{session.hint_card.text}</p>
+                {closed ? <p>◆ Closed while a quiz runs in another tab.</p> : <p lang={lang}>{session.hint_card.text}</p>}
               </section>
             )}
             <Panel id="edu-actions-h" title="CRM actions">
@@ -673,7 +821,7 @@ function Call(props: ModeProps & {
                       <button
                         type="button"
                         aria-pressed={action === a.code}
-                        disabled={busy || session.call_ended}
+                        disabled={busy || session.call_ended || question !== null}
                         data-result={result}
                         onClick={() => (mode === "live" ? void run(() => step(a.code)) : setAction(action === a.code ? "" : a.code))}
                       >
@@ -698,6 +846,7 @@ function Score(props: {
   session: PracticeSession;
   card: Scorecard;
   delta: Delta | null;
+  missions: Mission[];
   onAgain: () => void;
 }) {
   const { pack, session, card } = props;
@@ -778,11 +927,25 @@ function Score(props: {
           </ul>
         </>
       )}
+      {props.missions.length > 0 && (
+        <p class="edu-lock">
+          ◆ This call has assigned {props.missions.length === 1 ? "1 mission" : `${props.missions.length} missions`}.{" "}
+          <Link href="/edu/transcripts">See what to work on</Link>
+        </p>
+      )}
       {props.delta && <Rewards delta={props.delta} pack={pack} lang={lang} />}
       <div class="edu-row">
         <button type="button" class="edu-btn edu-btn-main" onClick={props.onAgain}>
           Take another call
         </button>
+        {session.recording_id && (
+          <Link href={`/edu/transcripts?id=${session.recording_id}`} class="edu-btn">
+            Replay this call
+          </Link>
+        )}
+        <Link href="/edu/workspace" class="edu-btn">
+          Workspace
+        </Link>
         <Link href="/edu/quests" class="edu-btn">
           Back to the quests
         </Link>

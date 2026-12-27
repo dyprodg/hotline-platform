@@ -91,6 +91,8 @@ type FinishResult struct {
 	Scorecard Scorecard       `json:"scorecard"`
 	Delta     ProgressDelta   `json:"delta"`
 	Progress  LearnerProgress `json:"progress"`
+	// Missions are what the call has assigned; empty after a clean call.
+	Missions []AssignedMission `json:"missions"`
 }
 
 // turnLog is how the learner did in one turn.
@@ -115,6 +117,17 @@ type session struct {
 	turns        []turnLog
 	accepted     map[string]bool // action codes done
 	hasViolation bool
+
+	notes      map[int]turnNote // by the index of the agent's line
+	sandboxGen int              // resets of the sandbox when the call began
+}
+
+// turnNote is how the engine judged one line of the agent.
+type turnNote struct {
+	stepID    string
+	completed bool
+	result    ActionResult
+	hint      string
 }
 
 func (s *session) activeTime(now time.Time) time.Duration {
@@ -281,6 +294,16 @@ type Engine struct {
 	sessions map[string]*session
 	order    []string // session ids, oldest first
 	progress map[learnerKey]*progress
+
+	sandboxes      map[string]*sandbox
+	sandboxOrder   []string
+	recordings     map[string]*Recording
+	recordingOrder []string
+	missions       []*AssignedMission // oldest first
+	aptitude       map[string]map[string]aptitudeAnswer
+	campaigns      []Campaign
+	desks          map[learnerKey]*desk
+	aliasKey       []byte // makes the names on the board; new on every start
 }
 
 // NewEngine returns an engine on a store. A nil clock is the wall clock.
@@ -288,7 +311,11 @@ func NewEngine(store *Store, clock Clock) *Engine {
 	if clock == nil {
 		clock = systemClock{}
 	}
-	return &Engine{store: store, clock: clock, sessions: map[string]*session{}, progress: map[learnerKey]*progress{}}
+	e := &Engine{store: store, clock: clock, sessions: map[string]*session{}, progress: map[learnerKey]*progress{},
+		sandboxes: map[string]*sandbox{}, recordings: map[string]*Recording{}, aptitude: map[string]map[string]aptitudeAnswer{},
+		desks: map[learnerKey]*desk{}, aliasKey: []byte(rand.Text())}
+	e.seedCampaigns()
+	return e
 }
 
 func find[T any](items []T, match func(T) bool) (T, bool) {
@@ -315,6 +342,10 @@ type StartOptions struct {
 	// shorter or longer; script, rubric and XP stay the same. Boss calls are
 	// the graded finals: they take no override, and no other call becomes one.
 	Difficulty Difficulty
+	// SandboxID plays the call on the copy of the learner's sandbox.
+	SandboxID string
+	// Mode says how the learner answers; empty is ModeText.
+	Mode CallMode
 }
 
 // StartSession starts a practice call. Temper and language are optional:
@@ -353,6 +384,23 @@ func (e *Engine) StartSessionWith(learnerID, packID, scenarioID string, opts Sta
 	if err != nil {
 		return PracticeSession{}, err
 	}
+	mode := opts.Mode
+	if mode == "" {
+		mode = ModeText
+	}
+	if !validEnum(mode) {
+		return PracticeSession{}, fmt.Errorf("%w: mode must be text or live, not %q", ErrInvalid, mode)
+	}
+
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var box *sandbox
+	if opts.SandboxID != "" {
+		if box, err = e.sandboxFor(opts.SandboxID, learnerID, packID); err != nil {
+			return PracticeSession{}, err
+		}
+		pack = box.pack
+	}
 	scn, ok := find(pack.Scenarios, func(s Scenario) bool { return s.ID == scenarioID })
 	if !ok {
 		return PracticeSession{}, fmt.Errorf("%w: scenario %q", ErrNotFound, scenarioID)
@@ -375,9 +423,6 @@ func (e *Engine) StartSessionWith(learnerID, packID, scenarioID string, opts Sta
 	if scn, profile, err = withDifficulty(scn, profile, opts.Difficulty); err != nil {
 		return PracticeSession{}, err
 	}
-
-	e.mu.Lock()
-	defer e.mu.Unlock()
 	if scn.Difficulty == DifficultyBoss && !slices.Contains(e.learner(learnerID, packID).openBosses(pack), scn.ID) {
 		return PracticeSession{}, fmt.Errorf("%w: boss call %q opens when its quest is mastered", ErrLocked, scn.ID)
 	}
@@ -388,13 +433,18 @@ func (e *Engine) StartSessionWith(learnerID, packID, scenarioID string, opts Sta
 	s := &session{
 		PracticeSession: PracticeSession{ID: "eds_" + rand.Text(), LearnerID: learnerID, PackID: pack.ID, PackVersion: pack.Version,
 			ScenarioID: scn.ID, State: StateActive, Language: lang, Temper: temper, Difficulty: scn.Difficulty, Patience: profile.StartPatience,
-			TurnsTotal: len(scn.Turns), TargetSeconds: scn.TargetSeconds, StartedAt: now},
+			TurnsTotal: len(scn.Turns), TargetSeconds: scn.TargetSeconds, StartedAt: now, SandboxID: opts.SandboxID, Mode: mode},
 		pack: pack, scenario: scn, profile: profile, activeSince: now,
-		turns: make([]turnLog, len(scn.Turns)), accepted: map[string]bool{},
+		turns: make([]turnLog, len(scn.Turns)), accepted: map[string]bool{}, notes: map[int]turnNote{},
+	}
+	if box != nil {
+		s.sandboxGen = box.ResetCount
+		box.State.Calls++
 	}
 	s.say(SpeakerCaller, profile.OpeningLine.In(lang)+" "+scn.Opening.In(lang), "", now)
 	e.sessions[s.ID] = s
 	e.order = append(e.order, s.ID)
+	e.deskCall(s, true)
 	return s.view(now), nil
 }
 
@@ -483,6 +533,15 @@ func mentions(reply string, stems []string) bool {
 // completed by its wording. A wrong step costs patience and repeats the
 // turn; at patience 0 the caller hangs up.
 func (e *Engine) SendTurn(sessionID, agentReply, actionCode string) (TurnResult, error) {
+	return e.SendTurnIn(sessionID, agentReply, actionCode, "")
+}
+
+// SendTurnIn is SendTurn with the mode the step was made in. A call with one
+// spoken step counts as live; an empty mode changes nothing.
+func (e *Engine) SendTurnIn(sessionID, agentReply, actionCode string, mode CallMode) (TurnResult, error) {
+	if mode != "" && !validEnum(mode) {
+		return TurnResult{}, fmt.Errorf("%w: mode must be text or live, not %q", ErrInvalid, mode)
+	}
 	agentReply, actionCode = strings.TrimSpace(agentReply), strings.TrimSpace(actionCode)
 	switch {
 	case agentReply == "" && actionCode == "":
@@ -507,6 +566,14 @@ func (e *Engine) SendTurn(sessionID, agentReply, actionCode string) (TurnResult,
 		}
 	}
 	now := e.clock.Now()
+	s.endBreak(now)
+	if mode == ModeLive {
+		s.Mode = ModeLive
+	}
+	if b, ok := e.sandboxes[s.SandboxID]; ok && result == ActionAccepted {
+		b.record(s, actionCode, now)
+	}
+	line := len(s.Transcript)
 	s.say(SpeakerAgent, agentReply, actionCode, now)
 
 	worded := mentions(agentReply, turn.Keywords.In(s.Language))
@@ -536,6 +603,7 @@ func (e *Engine) SendTurn(sessionID, agentReply, actionCode string) (TurnResult,
 		out.CallerReply = s.profile.IrritationLine.In(s.Language) + " " + reply.In(s.Language)
 		out.Hint = turn.Hint.In(s.Language)
 	}
+	s.notes[line] = turnNote{stepID: turn.ID, completed: completed, result: result, hint: out.Hint}
 	s.say(SpeakerCaller, out.CallerReply, "", now)
 	switch {
 	case s.TurnIndex == s.TurnsTotal:
@@ -545,6 +613,35 @@ func (e *Engine) SendTurn(sessionID, agentReply, actionCode string) (TurnResult,
 	}
 	out.Session = s.view(now)
 	return out, nil
+}
+
+// TakeBreak stops the call timer, or lets it run again. The desk uses it
+// while an aptitude question is open, so that the question can never cost
+// points in the call. The next step ends a break by itself.
+func (e *Engine) TakeBreak(sessionID string, on bool) (PracticeSession, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	s, err := e.session(sessionID, StateActive)
+	if err != nil {
+		return PracticeSession{}, err
+	}
+	now := e.clock.Now()
+	switch {
+	case s.CallEnded:
+		// The timer stands still already.
+	case on:
+		s.stopTimer(now)
+		s.OnBreak = true
+	default:
+		s.endBreak(now)
+	}
+	return s.view(now), nil
+}
+
+func (s *session) endBreak(now time.Time) {
+	if s.OnBreak {
+		s.OnBreak, s.activeSince = false, now
+	}
 }
 
 func (s *session) endCall(reason EndReason, now time.Time) {
@@ -598,6 +695,7 @@ func (e *Engine) PauseForLearning(sessionID, wbtID string) (PracticeSession, err
 	}
 	now := e.clock.Now()
 	s.stopTimer(now)
+	s.OnBreak = false
 	s.State, s.PausedWBTID, s.pausedAt, s.pausePassed = StatePausedLearning, wbtID, now, false
 	return s.view(now), nil
 }
@@ -666,6 +764,7 @@ func (e *Engine) passModule(learnerID string, pack *Pack, m WBTModule) ProgressD
 		xp = 0
 	}
 	p.wbts[m.ID] = true
+	e.modulePassed(learnerKey{learnerID, pack.ID}, m.ID)
 	return p.complete(pack, xp, func(q QuestStep) bool { return q.Kind == StepWBT && q.WBTID == m.ID })
 }
 
@@ -732,6 +831,8 @@ func (e *Engine) ResumeSession(sessionID string) (PracticeSession, error) {
 // resolved, reaches the pass score and has no forbidden action; a forbidden
 // action also caps the score below the pass score.
 //
+// The call is kept as a Recording, and what went wrong becomes missions.
+//
 // The first pass of a scenario earns its XP, a repeat a tenth of it; a
 // streak of passed calls adds up to half on top.
 func (e *Engine) FinishSession(sessionID string) (FinishResult, error) {
@@ -743,6 +844,7 @@ func (e *Engine) FinishSession(sessionID string) (FinishResult, error) {
 	}
 	now := e.clock.Now()
 	s.stopTimer(now)
+	s.OnBreak = false
 	card := s.score()
 	s.State, s.FinishedAt, s.Scorecard = StateFinished, &now, &card
 
@@ -766,7 +868,15 @@ func (e *Engine) FinishSession(sessionID string) (FinishResult, error) {
 	delta := p.complete(s.pack, xp, func(q QuestStep) bool {
 		return card.Passed && q.Kind != StepWBT && q.ScenarioID == s.ScenarioID && card.Score >= q.MinScore
 	})
-	return FinishResult{Session: s.view(now), Scorecard: card.clone(), Delta: delta, Progress: p.view(s.LearnerID, s.pack)}, nil
+	if card.Passed {
+		e.callPassed(learnerKey{s.LearnerID, s.PackID}, s.ScenarioID)
+	}
+	rec := e.keepRecording(s, now)
+	assigned := e.assignMissions(s, rec)
+	s.RecordingID = rec.ID
+	e.deskCall(s, false)
+	return FinishResult{Session: s.view(now), Scorecard: card.clone(), Delta: delta, Progress: p.view(s.LearnerID, s.pack),
+		Missions: assigned}, nil
 }
 
 // share is a percentage that falls back when there is nothing to measure.

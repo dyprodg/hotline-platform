@@ -1,4 +1,4 @@
-// Entry of the agent edu suite: /edu, /edu/desk, /edu/quests, /edu/studio.
+// Entry of the agent edu suite: every page below /edu (index.tsx).
 // main.tsx loads this chunk instead of the control room's shell, so the
 // suite costs the shell almost nothing. wallboard-api keeps the pages behind
 // the staff login; an expired session sends the browser there (api.ts).

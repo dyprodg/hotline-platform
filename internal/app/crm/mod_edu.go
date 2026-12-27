@@ -16,8 +16,9 @@ package crm
 //	*      /v1/edu/sessions...                a practice call
 //
 // Learners are known by the pseudonym the browser invents. The account a
-// request comes from is neither stored with it nor logged here, and there
-// is no route that lists learners. Session ids are random and unguessable.
+// request comes from is neither stored with it nor logged here, and no route
+// lists pseudonyms: the board of mod_edu_v2.go shows aliases made for it.
+// Session ids are random and unguessable.
 
 import (
 	"errors"
@@ -44,11 +45,12 @@ type eduState struct {
 // eduModule swaps the whole state on a demo reset.
 type eduModule struct {
 	clock edu.Clock
+	guard *edu.Guard // outlives a reset, because open pages listen to it
 	state atomic.Pointer[eduState]
 }
 
 func newEduModule(clock edu.Clock) *eduModule {
-	m := &eduModule{clock: clock}
+	m := &eduModule{clock: clock, guard: edu.NewGuard(clock)}
 	m.reset()
 	return m
 }
@@ -57,6 +59,7 @@ func newEduModule(clock edu.Clock) *eduModule {
 func (m *eduModule) reset() {
 	store := edu.NewStore()
 	m.state.Store(&eduState{store: store, engine: edu.NewEngine(store, m.clock)})
+	m.guard.Reset()
 }
 
 func (m *eduModule) store() *edu.Store   { return m.state.Load().store }
@@ -111,11 +114,13 @@ func (s *Service) routesEdu(mux *http.ServeMux) {
 		var req struct {
 			Reply  string `json:"reply"`
 			Action string `json:"action"`
+			// Mode is "live" for a spoken step.
+			Mode edu.CallMode `json:"mode"`
 		}
 		if !decode(w, r, &req) {
 			return
 		}
-		res, err := s.edu.engine().SendTurn(r.PathValue("id"), req.Reply, req.Action)
+		res, err := s.edu.engine().SendTurnIn(r.PathValue("id"), req.Reply, req.Action, req.Mode)
 		s.eduAnswer(w, res, err)
 	})
 	mux.HandleFunc("POST /v1/edu/sessions/{id}/pause", func(w http.ResponseWriter, r *http.Request) {
@@ -153,6 +158,7 @@ func (s *Service) routesEdu(mux *http.ServeMux) {
 		res, err := s.edu.engine().FinishSession(r.PathValue("id"))
 		s.eduAnswer(w, res, err)
 	})
+	s.routesEduV2(mux)
 }
 
 // eduInvalid is the 422 answer to an invalid pack: the error of every route
@@ -297,12 +303,14 @@ func (s *Service) eduStart(w http.ResponseWriter, r *http.Request) {
 		Temper     edu.Temper     `json:"temper"`
 		Language   edu.Language   `json:"language"`
 		Difficulty edu.Difficulty `json:"difficulty"`
+		SandboxID  string         `json:"sandbox_id"`
+		Mode       edu.CallMode   `json:"mode"`
 	}
 	if !decode(w, r, &req) {
 		return
 	}
 	p, err := s.edu.engine().StartSessionWith(req.LearnerID, req.PackID, req.ScenarioID,
-		edu.StartOptions{Temper: req.Temper, Language: req.Language, Difficulty: req.Difficulty})
+		edu.StartOptions{Temper: req.Temper, Language: req.Language, Difficulty: req.Difficulty, SandboxID: req.SandboxID, Mode: req.Mode})
 	s.eduAnswer(w, p, err)
 }
 

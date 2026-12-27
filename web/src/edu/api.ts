@@ -160,6 +160,8 @@ export interface PracticeSession {
   learner_id: string;
   pack_id: string;
   scenario_id: string;
+  sandbox_id?: string;
+  mode?: CallMode;
   state: "active" | "paused_learning" | "finished";
   language: Lang;
   temper: Temper;
@@ -177,6 +179,9 @@ export interface PracticeSession {
   paused_wbt_id?: string;
   hint_card?: { wbt_id: string; title: string; text: string };
   used_learning_aid: boolean;
+  /** The timer stands still for an aptitude question. */
+  on_break?: boolean;
+  recording_id?: string;
   scorecard?: Scorecard;
 }
 
@@ -226,6 +231,141 @@ export interface FinishResult {
   scorecard: Scorecard;
   delta: Delta;
   progress: Progress;
+  missions?: Mission[];
+}
+
+export type CallMode = "text" | "live";
+
+/** A private copy of a pack to practise in. */
+export interface Sandbox {
+  id: string;
+  pack_id: string;
+  template_version: string;
+  created_at: string;
+  reset_count: number;
+  state: { calls: number; accounts: Record<string, { action_code: string }[]> };
+}
+
+export interface RecordingInfo {
+  id: string;
+  pack_id: string;
+  scenario_id: string;
+  title: Text;
+  mode: CallMode;
+  language: Lang;
+  temper: Temper;
+  difficulty: Difficulty;
+  finished_at: string;
+  active_seconds: number;
+  target_seconds: number;
+  patience: number;
+  score: number;
+  pass_score: number;
+  passed: boolean;
+}
+
+export interface RubricItem {
+  kind: "step" | "criterion" | "action";
+  id: string;
+  label: string;
+  score: number;
+  wbt_ids?: string[];
+}
+
+export interface Recording extends RecordingInfo {
+  turns: {
+    speaker: "caller" | "agent";
+    text: string;
+    action_code?: string;
+    at_second: number;
+    verdict?: "hit" | "miss";
+    action_result?: ActionResult;
+    hint?: string;
+    wbt_ids?: string[];
+  }[];
+  rubric_hits: RubricItem[];
+  rubric_misses: RubricItem[];
+  coaching: string[];
+}
+
+export type MissionReason = "forbidden_action" | "out_of_order" | "missed_rubric" | "low_patience" | "time_overrun";
+
+export interface Mission {
+  id: string;
+  recording_id: string;
+  reason: MissionReason;
+  priority: "high" | "medium" | "low";
+  details: string[];
+  scenario_id: string;
+  wbt_id?: string;
+  status: "open" | "completed";
+  evidence?: "passed" | "self_reported";
+}
+
+export const MANDATES = ["retention", "second_level", "tech_escalation", "b2b"] as const;
+export type Mandate = (typeof MANDATES)[number];
+
+export interface AptitudeQuestion {
+  id: string;
+  mandate: Mandate;
+  language: Lang;
+  question: string;
+  options: string[];
+}
+
+export interface AptitudeResult {
+  correct: boolean;
+  correct_index: number;
+  explanation: string;
+}
+
+export type Badge = "ready" | "recommended" | "developing";
+
+export interface BoardRow {
+  alias: string;
+  mandates: { mandate: Mandate; score: number; badge: Badge; evidence: boolean }[];
+  open_missions: number;
+  recordings: number;
+  wbt_compliance: number;
+}
+
+export interface Board {
+  team: { mandate: Mandate; average: number; learners: number; ready: number; recommended: number; developing: number }[];
+  wbt_compliance: number;
+  learners: BoardRow[];
+}
+
+export interface CampaignView {
+  id: string;
+  wbt_id: string;
+  title: string;
+  due_at?: string;
+  done: boolean;
+}
+
+export type Presence = "offline" | "ready" | "sim_idle" | "in_call" | "training_wbt";
+
+export interface PushItem {
+  wbt_id: string;
+  title: Text;
+  minutes: number;
+  source: "campaign" | "mission";
+  snoozed: number;
+}
+
+export interface PushOffer extends PushItem {
+  id: string;
+  /** Seconds left when the answer was sent. */
+  expires_in: number;
+}
+
+export interface Workspace {
+  presence: Presence;
+  since: string;
+  offer?: PushOffer;
+  queue: PushItem[];
+  calls: { scenario_id: string; title: Text; difficulty: Difficulty; reason?: MissionReason }[];
+  training_wbt_id?: string;
 }
 
 /** The part of a pack a studio tab edits, and its key in the pack. */
@@ -295,14 +435,41 @@ export const eduApi = {
     language?: Lang;
     temper?: Temper;
     difficulty?: Difficulty;
+    sandbox_id?: string;
+    mode?: CallMode;
   }) => call<PracticeSession>("POST", "/sessions", options),
   session: (session: string) => call<PracticeSession>("GET", `/sessions/${id(session)}`),
-  turn: (session: string, reply: string, action: string) => call<TurnResult>("POST", `/sessions/${id(session)}/turn`, { reply, action }),
+  turn: (session: string, reply: string, action: string, mode: CallMode = "text") =>
+    call<TurnResult>("POST", `/sessions/${id(session)}/turn`, { reply, action, ...(mode === "live" && { mode }) }),
+  /** Stops the call timer for an aptitude question, or lets it run again. */
+  takeBreak: (session: string, on: boolean) => call<PracticeSession>("POST", `/sessions/${id(session)}/break`, { on }),
   pause: (session: string, module: string) => call<PracticeSession>("POST", `/sessions/${id(session)}/pause`, { wbt_id: module }),
   quiz: (session: string, module: string, answers: number[]) =>
     call<QuizResult>("POST", `/sessions/${id(session)}/quiz`, { wbt_id: module, answers }),
   resume: (session: string) => call<PracticeSession>("POST", `/sessions/${id(session)}/resume`, {}),
   finish: (session: string) => call<FinishResult>("POST", `/sessions/${id(session)}/finish`, {}),
+  createSandbox: (learner: string, pack: string) => call<Sandbox>("POST", "/sandboxes", { learner_id: learner, pack_id: pack }),
+  sandbox: (sandbox: string) => call<Sandbox>("GET", `/sandboxes/${id(sandbox)}`),
+  resetSandbox: (sandbox: string) => call<Sandbox>("POST", `/sandboxes/${id(sandbox)}/reset`, {}),
+  recordings: (learner: string, pack: string) =>
+    call<{ items: RecordingInfo[] }>("GET", `/recordings?learner=${id(learner)}&pack=${id(pack)}`).then((r) => r.items),
+  recording: (recording: string) => call<Recording>("GET", `/recordings/${id(recording)}`),
+  missions: (learner: string, pack: string) => call<{ items: Mission[] }>("GET", `/missions?learner=${id(learner)}&pack=${id(pack)}`).then((r) => r.items),
+  completeMission: (learner: string, mission: string) => call<Mission>("POST", `/missions/${id(mission)}/complete`, { learner_id: learner }),
+  nextAptitude: (learner: string, lang: Lang) => call<AptitudeQuestion>("GET", `/aptitude/next?learner=${id(learner)}&lang=${lang}`),
+  answerAptitude: (learner: string, question: AptitudeQuestion, answer: number) =>
+    call<AptitudeResult>("POST", "/aptitude/answer", { learner_id: learner, question_id: question.id, answer, language: question.language }),
+  /** The team, for team leaders; with a learner the own row, for everyone. */
+  board: (pack: string, learner: string) => call<Board>("GET", `/board?pack=${id(pack)}${learner && `&learner=${id(learner)}`}`),
+  campaigns: (learner: string, pack: string) =>
+    call<{ items: CampaignView[] }>("GET", `/campaigns?pack=${id(pack)}${learner && `&learner=${id(learner)}`}`).then((r) => r.items),
+  createCampaign: (pack: string, module: string, due: string) =>
+    call<CampaignView>("POST", "/campaigns", { pack_id: pack, wbt_id: module, ...(due && { due_at: due }) }),
+  workspace: (learner: string, pack: string) => call<Workspace>("GET", `/workspace?learner=${id(learner)}&pack=${id(pack)}`),
+  setPresence: (learner: string, pack: string, presence: Presence) =>
+    call<Workspace>("POST", "/workspace/presence", { learner_id: learner, pack_id: pack, presence }),
+  answerOffer: (learner: string, pack: string, offer: string, accept: boolean) =>
+    call<Workspace>("POST", "/workspace/offer", { learner_id: learner, pack_id: pack, offer_id: offer, accept }),
   /** A live call with the AI caller, if the FinOps budget allows one. */
   voice: () => call<VoiceGrant>("POST", "/signed-url", { agent: "caller" }, "/api/v1/voice"),
 };

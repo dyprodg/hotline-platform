@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -40,10 +41,17 @@ var pages = []string{
 // page, but they are a site of their own (web/src/edu): the shell does not
 // list them, so they are not part of a role's allowed routes. Every role may
 // practise; crm-service decides who may edit training packs.
-var eduPages = []string{"/edu", "/edu/desk", "/edu/quests", "/edu/studio"}
+var eduPages = []string{"/edu", "/edu/workspace", "/edu/desk", "/edu/quests", "/edu/transcripts", "/edu/board", "/edu/studio"}
+
+// eduWBT are the permalinks of the lessons: /edu/wbt/{pack}/{wbt} and
+// /edu/wbt/{wbt}, with ids in the format of a pack. The page itself says when
+// a lesson does not exist.
+var eduWBT = regexp.MustCompile(`^/edu/wbt/[a-z][a-z0-9_]{1,63}(/[a-z][a-z0-9_]{1,63})?$`)
 
 // staffPage reports a page behind the login.
-func staffPage(p string) bool { return slices.Contains(pages, p) || slices.Contains(eduPages, p) }
+func staffPage(p string) bool {
+	return slices.Contains(pages, p) || slices.Contains(eduPages, p) || eduWBT.MatchString(p)
+}
 
 // encodings are the precompressed variants the web build writes next to a
 // file, best first.
@@ -138,7 +146,11 @@ func hashFile(file string) (string, error) {
 }
 
 func (s static) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	a, ok := s[r.URL.Path]
+	p := r.URL.Path
+	if eduWBT.MatchString(p) {
+		p = "/edu"
+	}
+	a, ok := s[p]
 	if !ok {
 		http.NotFound(w, r)
 		return
