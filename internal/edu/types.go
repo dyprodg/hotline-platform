@@ -397,6 +397,7 @@ type EndReason string
 const (
 	EndResolved     EndReason = "resolved"
 	EndCallerHungUp EndReason = "caller_hung_up"
+	EndSilence      EndReason = "silence" // hung up because the agent said nothing
 )
 
 // Speaker is who said a line.
@@ -477,7 +478,8 @@ type PracticeSession struct {
 	PausedWBTID     string            `json:"paused_wbt_id,omitempty"`
 	HintCard        *HintCard         `json:"hint_card,omitempty"`
 	UsedLearningAid bool              `json:"used_learning_aid"`
-	OnBreak         bool              `json:"on_break,omitempty"` // timer stopped, see Engine.TakeBreak
+	OnBreak         bool              `json:"on_break,omitempty"`        // timer stopped, see Engine.TakeBreak
+	NextSilenceAt   int               `json:"next_silence_at,omitempty"` // seconds of silence until the caller speaks up, see Engine.SilenceNudge
 	RecordingID     string            `json:"recording_id,omitempty"`
 	Scorecard       *Scorecard        `json:"scorecard,omitempty"`
 	StartedAt       time.Time         `json:"started_at"`
@@ -492,7 +494,8 @@ type Scorecard struct {
 	Passed     bool             `json:"passed"`
 	Criteria   []CriterionScore `json:"criteria"`
 	Violations []ActionRecord   `json:"violations"`
-	// Coaching holds the hints of the turns that were missed or not reached.
+	// Coaching holds the hints of the turns that were missed or not reached,
+	// after a note when the caller hung up because of silence.
 	Coaching []string `json:"coaching"`
 }
 

@@ -239,6 +239,7 @@ const (
 	ReasonOutOfOrder      MissionReason = "out_of_order"
 	ReasonMissedRubric    MissionReason = "missed_rubric"
 	ReasonLowPatience     MissionReason = "low_patience"
+	ReasonDeadAir         MissionReason = "dead_air"
 	ReasonTimeOverrun     MissionReason = "time_overrun"
 )
 
@@ -369,7 +370,10 @@ func (e *Engine) assignMissions(s *session, rec *Recording) []AssignedMission {
 		}
 		assign(ReasonMissedRubric, priority, first(rec.Misses[0].WBTIDs), missed)
 	}
-	if s.EndReason == EndCallerHungUp || 100*s.Patience < lowPatiencePercent*s.profile.StartPatience {
+	switch {
+	case s.EndReason == EndSilence: // instead of low patience: the same call once more
+		assign(ReasonDeadAir, PriorityHigh, "", []string{silenceCoaching.In(s.Language)})
+	case s.EndReason == EndCallerHungUp || 100*s.Patience < lowPatiencePercent*s.profile.StartPatience:
 		assign(ReasonLowPatience, PriorityMedium, "", []string{fmt.Sprintf("%d %%", s.Patience)})
 	}
 	if over := rec.ActiveSeconds - s.TargetSeconds; over > 0 {

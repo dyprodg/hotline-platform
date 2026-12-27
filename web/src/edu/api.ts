@@ -173,7 +173,7 @@ export interface PracticeSession {
   transcript: { speaker: "caller" | "agent"; text: string; action_code?: string; at_second: number }[];
   actions: ActionRecord[];
   call_ended: boolean;
-  end_reason?: "resolved" | "caller_hung_up";
+  end_reason?: "resolved" | "caller_hung_up" | "silence";
   active_seconds: number;
   learning_seconds: number;
   paused_wbt_id?: string;
@@ -181,6 +181,8 @@ export interface PracticeSession {
   used_learning_aid: boolean;
   /** The timer stands still for an aptitude question. */
   on_break?: boolean;
+  /** Seconds of silence at which the caller speaks up next. */
+  next_silence_at?: number;
   recording_id?: string;
   scorecard?: Scorecard;
 }
@@ -191,6 +193,13 @@ export interface TurnResult {
   turn_completed: boolean;
   action_result?: ActionResult;
   hint?: string;
+}
+
+/** What the caller does about a silence; without a stage the caller waits. */
+export interface SilenceResult {
+  session: PracticeSession;
+  stage?: "check_in" | "impatient" | "hung_up";
+  caller_reply?: string;
 }
 
 export interface Delta {
@@ -288,7 +297,7 @@ export interface Recording extends RecordingInfo {
   coaching: string[];
 }
 
-export type MissionReason = "forbidden_action" | "out_of_order" | "missed_rubric" | "low_patience" | "time_overrun";
+export type MissionReason = "forbidden_action" | "out_of_order" | "missed_rubric" | "low_patience" | "dead_air" | "time_overrun";
 
 export interface Mission {
   id: string;
@@ -443,6 +452,8 @@ export const eduApi = {
     call<TurnResult>("POST", `/sessions/${id(session)}/turn`, { reply, action, ...(mode === "live" && { mode }) }),
   /** Stops the call timer for an aptitude question, or lets it run again. */
   takeBreak: (session: string, on: boolean) => call<PracticeSession>("POST", `/sessions/${id(session)}/break`, { on }),
+  /** The agent has said nothing for so long; 0 says that the agent was heard. */
+  silence: (session: string, seconds: number) => call<SilenceResult>("POST", `/sessions/${id(session)}/silence`, { silent_seconds: seconds }),
   pause: (session: string, module: string) => call<PracticeSession>("POST", `/sessions/${id(session)}/pause`, { wbt_id: module }),
   quiz: (session: string, module: string, answers: number[]) =>
     call<QuizResult>("POST", `/sessions/${id(session)}/quiz`, { wbt_id: module, answers }),
