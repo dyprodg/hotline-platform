@@ -74,6 +74,21 @@ test("a call with Pause & Learn ends in a scorecard without a penalty", async ({
   await shot("quests");
 });
 
+test("a caller who hears nothing asks and gets impatient", async ({ page }, info) => {
+  await page.goto("/edu/desk");
+  await page.getByRole("radio", { name: /TV Box/ }).check();
+  await page.getByLabel("Language").selectOption("en");
+  await page.getByLabel("Temper").selectOption("angry");
+  await page.getByLabel("Difficulty").selectOption("advanced"); // speaks up every 9 s
+  await expect(page.getByRole("checkbox", { name: /Caller impatience/ })).toBeChecked();
+  await page.getByRole("button", { name: "Answer the call" }).click();
+  await expect(page.getByRole("log")).toContainText("Are you still there?");
+  await expect(page.getByTestId("edu-silence")).toHaveAttribute("data-level", "breach");
+  await expect(page.getByText("Patience 45 %")).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.screenshot({ fullPage: true, path: info.outputPath("silence.png") });
+});
+
 test("a module runs on its own from the quests", async ({ page }) => {
   await page.goto("/edu/quests");
   await page.getByRole("button", { name: /^Learn: / }).first().click();

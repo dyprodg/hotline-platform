@@ -29,6 +29,7 @@ import { useQuizLock } from "./guard.ts";
 import { Link } from "./link.tsx";
 import { callerBrief, type Line, type Mode, ModeSwitch, settles, VoiceBar } from "./live.tsx";
 import { ModulePlayer } from "./module.tsx";
+import { ImpatienceOption, SilenceMeter, useImpatience, useSilence } from "./silence.tsx";
 import { Bar, Chip, type Ctx, Failure, LEVEL_LABEL, messageOf, Panel, Rewards, TEMPER_LABEL } from "./ui.tsx";
 import { type EndReason, ElevenLabsVoiceClient, VoiceError, type VoiceStatus } from "./voice.ts";
 
@@ -48,6 +49,8 @@ const VOICE_END: Record<EndReason, string> = {
 const GO_ON = "The call goes on as Text-Sim (0 CHF).";
 /** Time for the last words of the caller once the call is over. */
 const GOODBYE_MS = 12_000;
+/** Quiet after which an angry goodbye counts as said; the voice comes in pieces. */
+const GOODBYE_GAP_MS = 1_500;
 /** At most this many aptitude questions in one call, each after a right step. */
 const MAX_APTITUDE = 2;
 const APTITUDE_CHANCE = 0.5;
@@ -90,6 +93,7 @@ export function Desk(ctx: Ctx) {
   const [error, setError] = useState("");
   // Costs money, so it is never remembered: a reload starts in Text-Sim.
   const [mode, setMode] = useState<Mode>("text");
+  const [impatience, setImpatience] = useImpatience();
 
   const show = (session: PracticeSession) => {
     remember(key, session.id, tabStorage);
@@ -141,6 +145,8 @@ export function Desk(ctx: Ctx) {
             setAptitude(on);
             remember("edu.aptitude", on ? "on" : "");
           }}
+          impatience={impatience}
+          onImpatience={setImpatience}
           onStart={show}
         />
       )}
@@ -152,6 +158,8 @@ export function Desk(ctx: Ctx) {
           mode={mode}
           onMode={setMode}
           aptitude={aptitude}
+          impatience={impatience}
+          onImpatience={setImpatience}
           learner={ctx.learner}
           onSession={show}
           onLearned={() => void refresh()}
@@ -173,6 +181,11 @@ export function Desk(ctx: Ctx) {
 interface ModeProps {
   mode: Mode;
   onMode: (mode: Mode) => void;
+}
+
+interface ImpatienceProps {
+  impatience: boolean;
+  onImpatience: (on: boolean) => void;
 }
 
 const sandboxKey = (pack: Pack) => `edu.sandbox.${pack.id}`;
@@ -233,7 +246,7 @@ function SandboxBox({ pack, learner, onError }: { pack: Pack; learner: string; o
 }
 
 function Picker(
-  props: Ctx & ModeProps & { aptitude: boolean; onAptitude: (on: boolean) => void; onStart: (session: PracticeSession) => void },
+  props: Ctx & ModeProps & ImpatienceProps & { aptitude: boolean; onAptitude: (on: boolean) => void; onStart: (session: PracticeSession) => void },
 ) {
   const { pack, lang, learner, progress, mode, onMode, onStart } = props;
   const [picked, setPicked] = useState(() => {
@@ -368,6 +381,7 @@ function Picker(
               : "Difficulty changes how fast the caller loses patience and the target time, never the grading."}
           </p>
           <ModeSwitch mode={mode} onMode={onMode} />
+          <ImpatienceOption on={props.impatience} onChange={props.onImpatience} />
           <label class="edu-option">
             <input type="checkbox" checked={props.aptitude} onChange={(e) => props.onAptitude(e.currentTarget.checked)} />
             <span>
@@ -393,7 +407,7 @@ function Picker(
   );
 }
 
-function Call(props: ModeProps & {
+function Call(props: ModeProps & ImpatienceProps & {
   pack: Pack;
   scenario: Scenario;
   live: Live;
@@ -436,6 +450,13 @@ function Call(props: ModeProps & {
   // Voice events arrive between renders and must see the newest state.
   const now = useRef({ session, seconds, lines });
   now.current = { session, seconds, lines };
+  /** Set at once, not with the next render as busy is. */
+  const working = useRef(false);
+  /** The caller has spoken up in this silence. */
+  const nudged = useRef(false);
+  /** A line of the engine the AI caller is about to say in its own words. */
+  const unspoken = useRef("");
+  const saidGoodbye = useRef(false);
 
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
@@ -445,6 +466,54 @@ function Call(props: ModeProps & {
   const adopt = (next: PracticeSession) => {
     now.current.session = next;
     onSession(next);
+  };
+
+  /** Requests that change the call go out one after the other. */
+  const inOrder = (work: () => Promise<void>): Promise<void> => {
+    const done = steps.current.then(work);
+    steps.current = done.catch(() => {});
+    return done;
+  };
+
+  const counting =
+    props.impatience &&
+    session.state === "active" &&
+    !session.call_ended &&
+    !session.on_break &&
+    (mode === "text" || (voice?.phase === "live" && !voice.speaking && !voice.hearing));
+  /** The caller reacts to the silence: asks, complains or hangs up. */
+  const nudge = () =>
+    void inOrder(async () => {
+      const { session: before } = now.current;
+      const silent = silence.seconds();
+      if (working.current || before.state !== "active" || before.call_ended || silent < (before.next_silence_at ?? Infinity)) return;
+      const result = await eduApi.silence(before.id, silent);
+      const line = result.caller_reply;
+      nudged.current ||= !!line;
+      adopt(result.session);
+      if (!line) return;
+      add({ speaker: "caller", text: line });
+      if (!client.current) return;
+      unspoken.current = line;
+      const then = result.session.call_ended ? "You have lost your patience: hang up right after it." : "Then wait for an answer.";
+      client.current.sendContext(`The agent has said nothing for ${silent} seconds. Say this now, and nothing else: "${line}" ${then}`);
+      // A note alone gives the caller no turn; three dots stand for silence.
+      client.current.sendText("...");
+    }).catch(() => {}); // the watchdog asks again
+  const silence = useSilence({ counting, limit: session.next_silence_at, onLimit: nudge });
+
+  /** The agent was heard. The engine learns it from the next step, or at once with `tell`. */
+  const heard = (tell = false) => {
+    if (now.current.session.call_ended) return;
+    silence.reset();
+    unspoken.current = "";
+    if (!nudged.current) return;
+    nudged.current = false;
+    if (!tell) return;
+    void inOrder(async () => {
+      const { session: before } = now.current;
+      if (!working.current && before.state === "active" && !before.call_ended) adopt((await eduApi.silence(before.id, 0)).session);
+    }).catch(() => {});
   };
 
   const hangUp = () => {
@@ -468,6 +537,18 @@ function Call(props: ModeProps & {
       ...callerBrief(pack, scenario, now.current.session, now.current.lines),
       onStatus: (status) => client.current === next && setVoice(status),
       onTranscript: (speaker, text) => {
+        // A turn without a word, "...", is silence.
+        if (speaker === "agent" && !/[\p{L}\p{N}]/u.test(text)) return;
+        const line = unspoken.current;
+        if (speaker === "caller" && line) {
+          // The line is in the transcript already; this is how it was said.
+          unspoken.current = "";
+          setLines((all) => {
+            const at = all.findLastIndex((l) => l.speaker === "caller" && l.text === line);
+            return at < 0 ? all : all.with(at, { ...all[at]!, text });
+          });
+          return;
+        }
         add({ speaker, text });
         if (speaker === "agent") void hear(text);
       },
@@ -527,15 +608,22 @@ function Call(props: ModeProps & {
     return hangUp;
   }, [mode]);
 
+  // A new way to talk, a lesson or a question starts a new silence.
+  useEffect(() => heard(true), [mode, session.state, session.on_break, props.impatience]);
+
+  // An angry caller hangs up as soon as the goodbye is out.
+  const angry = session.end_reason === "silence";
+  const goodbye = angry && voice?.speaking === true;
   useEffect(() => {
     if (!session.call_ended || !client.current) return;
-    const timer = setTimeout(hangUp, GOODBYE_MS);
+    saidGoodbye.current ||= goodbye;
+    const timer = setTimeout(hangUp, saidGoodbye.current && !goodbye ? GOODBYE_GAP_MS : GOODBYE_MS);
     return () => clearTimeout(timer);
-  }, [session.call_ended]);
+  }, [session.call_ended, goodbye]);
 
   /** Grades what was said, with an action or once it completes the step. */
-  const step = (code: string): Promise<void> => {
-    const work = steps.current.then(async () => {
+  const step = (code: string): Promise<void> =>
+    inOrder(async () => {
       const { session: before } = now.current;
       if (before.state !== "active" || before.call_ended) return;
       if (!code && !settles(scenario, before, said.current)) return;
@@ -558,16 +646,15 @@ function Call(props: ModeProps & {
         throw err;
       }
     });
-    steps.current = work.catch(() => {});
-    return work;
-  };
   const hear = (text: string) => {
+    heard(true);
     said.current = `${said.current} ${text}`.trim();
     return step("").catch((err: unknown) => setError(messageOf(err)));
   };
 
   const run = async (work: () => Promise<void>) => {
-    if (busy) return;
+    if (working.current) return;
+    working.current = true;
     setBusy(true);
     setError("");
     try {
@@ -575,6 +662,7 @@ function Call(props: ModeProps & {
     } catch (err) {
       setError(messageOf(err));
     } finally {
+      working.current = false;
       setBusy(false);
     }
   };
@@ -590,12 +678,16 @@ function Call(props: ModeProps & {
       void hear(text);
       return;
     }
+    heard();
     void run(async () => {
-      const result = await eduApi.turn(session.id, reply, action);
+      await steps.current; // a line about the silence may be on its way
+      const { session: before } = now.current;
+      if (before.call_ended) return;
+      const result = await eduApi.turn(before.id, reply, action);
       setHint(result.hint ?? "");
       setReply("");
       setAction("");
-      setLines((all) => [...all, ...result.session.transcript.slice(session.transcript.length)]);
+      setLines((all) => [...all, ...result.session.transcript.slice(before.transcript.length)]);
       adopt(result.session);
       if (result.turn_completed && !result.session.call_ended) await maybeAsk(session.id);
       field.current?.focus();
@@ -669,6 +761,9 @@ function Call(props: ModeProps & {
           <span>
             Step {session.turn_index} of {session.turns_total}
           </span>
+          {props.impatience && !paused && !session.call_ended && (
+            <SilenceMeter seconds={silence.shown} limit={session.next_silence_at} counting={counting} nudged={nudged.current} />
+          )}
         </div>
         {!paused && !session.call_ended && !question && (
           <div class="edu-pause">
@@ -693,6 +788,7 @@ function Call(props: ModeProps & {
       </section>
 
       {!paused && !session.call_ended && <ModeSwitch mode={mode} onMode={props.onMode} disabled={busy || question !== null} />}
+      {!paused && !session.call_ended && <ImpatienceOption on={props.impatience} onChange={props.onImpatience} />}
       {mode === "live" && (voice || !session.call_ended) && (
         <VoiceBar
           status={voice}
@@ -760,7 +856,9 @@ function Call(props: ModeProps & {
             )}
             {session.call_ended ? (
               <div class="edu-ended" role="status">
-                <strong>{session.end_reason === "resolved" ? "✓ The call is resolved." : "■ The caller has hung up."}</strong>
+                <strong>
+                  {session.end_reason === "resolved" ? "✓ The call is resolved." : angry ? "■ The caller has hung up: too much dead air." : "■ The caller has hung up."}
+                </strong>
                 <button type="button" class="edu-btn edu-btn-main" disabled={busy} onClick={finish}>
                   Show my scorecard
                 </button>
@@ -823,7 +921,11 @@ function Call(props: ModeProps & {
                         aria-pressed={action === a.code}
                         disabled={busy || session.call_ended || question !== null}
                         data-result={result}
-                        onClick={() => (mode === "live" ? void run(() => step(a.code)) : setAction(action === a.code ? "" : a.code))}
+                        onClick={() => {
+                          heard(mode === "text");
+                          if (mode === "live") void run(() => step(a.code));
+                          else setAction(action === a.code ? "" : a.code);
+                        }}
                       >
                         <span lang={lang}>{tx(a.label, lang)}</span>
                         {result && <small>{ACTION_NOTE[result]}</small>}

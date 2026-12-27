@@ -4,9 +4,11 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -68,6 +70,44 @@ func TestEduSandboxAndRecordingRoutes(t *testing.T) {
 	var m edu.AssignedMission
 	if decodeLoose(t, c.do(http.MethodPost, done, `{"learner_id":"lrn_1"}`), &m); m.Status != edu.MissionCompleted {
 		t.Errorf("mission = %+v", m)
+	}
+}
+
+// eduClock stands still until a test moves it.
+type eduClock struct{ ns atomic.Int64 }
+
+func (c *eduClock) Now() time.Time { return telco.SeedTime.Add(time.Duration(c.ns.Load())) }
+
+func TestEduSilenceRoute(t *testing.T) {
+	clock := &eduClock{}
+	c := rest{t: t, h: newService(t, Config{Clock: clock}).APIHandler(), user: "kim", role: string(api.PlatformRoleAgentL1)}
+	var s edu.PracticeSession
+	decodeLoose(t, c.do(http.MethodPost, "/v1/edu/sessions", `{`+eduWho+`,"scenario_id":"scn_move_plz_check","temper":"angry","language":"de"}`), &s)
+	at := "/v1/edu/sessions/" + s.ID + "/silence"
+	var r edu.SilenceResult
+	for i, want := range []edu.SilenceStage{edu.SilenceCheckIn, edu.SilenceImpatient, edu.SilenceHungUp} {
+		clock.ns.Add(int64(10 * time.Second))
+		for _, stage := range []edu.SilenceStage{want, ""} { // the second report is a duplicate
+			if want == edu.SilenceHungUp && stage == "" {
+				break
+			}
+			r = edu.SilenceResult{}
+			decodeLoose(t, c.do(http.MethodPost, at, fmt.Sprintf(`{"silent_seconds":%d}`, 10*(i+1))), &r)
+			if r.Stage != stage || (r.CallerReply == "") != (stage == "") {
+				t.Fatalf("report %d = %+v, want stage %q", i, r, stage)
+			}
+		}
+	}
+	if !r.Session.CallEnded || r.Session.EndReason != edu.EndSilence {
+		t.Errorf("session = %+v", r.Session)
+	}
+	for path, want := range map[string]int{at: http.StatusConflict, "/v1/edu/sessions/eds_x/silence": http.StatusNotFound} {
+		if rec := c.do(http.MethodPost, path, `{"silent_seconds":40}`); rec.Code != want {
+			t.Errorf("%s: %d, want %d", path, rec.Code, want)
+		}
+	}
+	if rec := c.do(http.MethodPost, at, `{"silent_seconds":-1}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("negative: %d", rec.Code)
 	}
 }
 

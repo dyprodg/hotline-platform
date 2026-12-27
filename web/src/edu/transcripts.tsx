@@ -12,6 +12,7 @@ export const REASON_LABEL: Record<MissionReason, string> = {
   out_of_order: "Action out of order",
   missed_rubric: "Missed steps",
   low_patience: "Caller lost patience",
+  dead_air: "Caller hung up: dead air",
   time_overrun: "Over the target time",
 };
 const REPLAY_MS = 1500;

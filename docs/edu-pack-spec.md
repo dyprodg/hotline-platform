@@ -78,6 +78,7 @@ pages are `/edu`, `/edu/workspace`, `/edu/desk`, `/edu/quests`,
 | `POST /wbts/submit` | a quiz outside a call |
 | `POST /sessions`, `GET /sessions/{id}`, `POST /sessions/{id}/turn`, `/pause`, `/quiz`, `/resume`, `/finish` | a practice call |
 | `POST /sessions/{id}/break` | stops and restarts the call clock, for an aptitude question |
+| `POST /sessions/{id}/silence` | `{"silent_seconds": n}`: the caller asks, complains or hangs up; early or repeated reports change nothing |
 | `POST /sandboxes`, `GET /sandboxes/{id}`, `POST /sandboxes/{id}/reset` | a learner's own copy of the pack's practice state |
 | `GET /recordings?learner=…`, `GET /recordings/{id}` | transcripts with rubric hits and misses |
 | `GET /missions?learner=…`, `POST /missions/{id}/complete` | missions from missed steps |
@@ -108,7 +109,13 @@ practise; product managers, supervisors and administrators may write packs.
      "verify".
 3. A right step plays `caller_on_success` and moves on. A wrong step plays
    `irritation_line` + `caller_on_miss`, returns the `hint` and costs patience.
-   At patience 0 the caller hangs up.
+   At patience 0 the caller hangs up. Silence costs patience too
+   (`SilenceNudge`): after 10 s (angry, VIP), 12 s (impatient), 22 s (stressed)
+   or 25 s (calm), a little more or less by difficulty, the caller asks whether
+   anybody is there, then complains at every further multiple, and hangs up at
+   patience 0 (`end_reason` `silence`), which assigns a `dead_air` mission.
+   Lessons and breaks never count, and the desk can switch it off. These lines
+   are built in, not part of a pack.
 4. An action whose `requires_actions` are not done yet is blocked
    (`out_of_order`). An action in `forbidden_actions` is blocked too, plays
    `violation_reply` and fails the call.

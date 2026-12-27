@@ -8,6 +8,7 @@ package crm
 //	GET  /v1/edu/recordings?learner=&pack=, GET .../{id}
 //	GET  /v1/edu/missions?learner=&pack=, POST .../{id}/complete
 //	POST /v1/edu/sessions/{id}/break          the call timer stands still
+//	POST /v1/edu/sessions/{id}/silence        the agent has said nothing for so long
 //	GET  /v1/edu/aptitude/next, POST /v1/edu/aptitude/answer
 //	GET  /v1/edu/board?pack=                  team leaders only
 //	GET  /v1/edu/board?pack=&learner=         the own row, for everyone
@@ -99,6 +100,11 @@ func (s *Service) routesEduV2(mux *http.ServeMux) {
 		On bool `json:"on"`
 	}) (edu.PracticeSession, error) {
 		return s.edu.engine().TakeBreak(r.PathValue("id"), q.On)
+	})
+	eduPost(s, mux, "/v1/edu/sessions/{id}/silence", func(r *http.Request, q struct {
+		SilentSeconds int `json:"silent_seconds"`
+	}) (edu.SilenceResult, error) {
+		return s.edu.engine().SilenceNudge(r.PathValue("id"), q.SilentSeconds)
 	})
 	eduGet(s, mux, "/v1/edu/aptitude/next", func(r *http.Request) (edu.AptitudeQuestion, error) {
 		return s.edu.engine().NextAptitude(query(r, "learner"), edu.Mandate(query(r, "mandate")), edu.Language(query(r, "lang")))

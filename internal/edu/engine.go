@@ -117,6 +117,7 @@ type session struct {
 	turns        []turnLog
 	accepted     map[string]bool // action codes done
 	hasViolation bool
+	silence      silence
 
 	notes      map[int]turnNote // by the index of the agent's line
 	sandboxGen int              // resets of the sandbox when the call began
@@ -155,6 +156,7 @@ func (s *session) view(now time.Time) PracticeSession {
 		learning += max(0, now.Sub(s.pausedAt))
 	}
 	v.LearningSeconds = int(learning / time.Second)
+	v.NextSilenceAt = s.nextSilenceAt()
 	v.Transcript = slices.Clone(s.Transcript)
 	v.Actions = append([]ActionRecord{}, s.Actions...)
 	if s.HintCard != nil {
@@ -567,6 +569,7 @@ func (e *Engine) SendTurnIn(sessionID, agentReply, actionCode string, mode CallM
 	}
 	now := e.clock.Now()
 	s.endBreak(now)
+	s.heard(now)
 	if mode == ModeLive {
 		s.Mode = ModeLive
 	}
@@ -641,6 +644,7 @@ func (e *Engine) TakeBreak(sessionID string, on bool) (PracticeSession, error) {
 func (s *session) endBreak(now time.Time) {
 	if s.OnBreak {
 		s.OnBreak, s.activeSince = false, now
+		s.heard(now)
 	}
 }
 
@@ -811,6 +815,7 @@ func (e *Engine) ResumeSession(sessionID string) (PracticeSession, error) {
 	}
 	s.learning += max(0, now.Sub(s.pausedAt))
 	s.State, s.PausedWBTID, s.UsedLearningAid, s.activeSince = StateActive, "", true, now
+	s.heard(now)
 	return s.view(now), nil
 }
 
@@ -891,6 +896,9 @@ func (s *session) score() Scorecard {
 	rubric, _ := find(s.pack.QARubrics, func(r QARubric) bool { return r.ID == s.scenario.RubricID })
 	card := Scorecard{RubricID: rubric.ID, PassScore: rubric.PassScore, Violations: []ActionRecord{}, Coaching: []string{}}
 
+	if s.EndReason == EndSilence {
+		card.Coaching = append(card.Coaching, silenceCoaching.In(s.Language))
+	}
 	var actionTurns, actionPoints, wordTurns, wordPoints int
 	for i, t := range s.scenario.Turns {
 		log := s.turns[i]
