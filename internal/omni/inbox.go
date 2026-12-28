@@ -544,7 +544,7 @@ func (s *InboxStore) GenerateBatch(count int) []Ticket {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.clock.Now()
-	out := make([]Ticket, 0, count)
+	out := []Ticket{}
 	for range count {
 		if s.makeRoom() != nil {
 			break

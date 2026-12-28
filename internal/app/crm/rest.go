@@ -179,7 +179,7 @@ func (s *Service) fail(w http.ResponseWriter, err error) {
 	code := telco.CodeOf(err)
 	msg := err.Error()
 	if code == api.ErrInternal {
-		s.log.Error("crm request failed", "err", err)
+		s.log.Error("crm request failed", "err", logSafe(err.Error()))
 		msg = "internal error"
 	}
 	writeError(w, statusOf[code], code, msg)

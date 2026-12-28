@@ -740,8 +740,9 @@ func (s *FinOpsStore) ListCalls(limit int) []CallCostRecord {
 		}
 		return strings.Compare(b.ID, a.ID)
 	})
-	out := make([]CallCostRecord, 0, min(limit, len(sorted)))
-	for _, c := range sorted[:min(limit, len(sorted))] {
+	n := min(limit, len(sorted))
+	out := []CallCostRecord{}
+	for _, c := range sorted[:n] {
 		out = append(out, c.clone())
 	}
 	return out
