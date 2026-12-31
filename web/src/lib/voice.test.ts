@@ -75,6 +75,16 @@ describe("ElevenLabsVoiceClient", () => {
     expect(status()).toEqual({ phase: "live", muted: false, paused: false, speaking: false, hearing: false });
   });
 
+  it("sends no briefing when there is none", async () => {
+    const { client } = setup({ context: "" });
+    fakeVoice();
+    const connected = client.connect();
+    await vi.waitFor(() => expect(FakeSocket.last).toBeTruthy());
+    FakeSocket.last!.accept();
+    await connected;
+    expect(FakeSocket.last!.of("contextual_update")).toEqual([]);
+  });
+
   it("answers a ping with its id", async () => {
     const { socket } = await live();
     socket.message({ type: "ping", ping_event: { event_id: 7, ping_ms: 20 } });
@@ -106,7 +116,7 @@ describe("ElevenLabsVoiceClient", () => {
     socket.message({ type: "agent_response_correction", agent_response_correction_event: { corrected_agent_response: "I lost" } });
     socket.message({ type: "user_transcript", user_transcription_event: { user_transcript: "  " } });
     socket.onmessage?.({ data: "not json" });
-    expect(onTranscript.mock.calls).toEqual([["agent", "Good morning"], ["caller", "I lost my card."]]);
+    expect(onTranscript.mock.calls).toEqual([["human", "Good morning"], ["ai", "I lost my card."]]);
     expect(onCorrection).toHaveBeenCalledWith("I lost");
   });
 

@@ -1,7 +1,7 @@
 // Typed client of the edu suite (crm-service, mod_edu.go). The types mirror
 // internal/edu/types.go and engine.go; change both together.
 import { toLogin, withViewAs } from "../session.ts";
-import type { VoiceGrant } from "./voice.ts";
+import type { VoiceGrant } from "../lib/voice.ts";
 
 export const LANGS = ["de", "fr", "it", "en"] as const;
 export type Lang = (typeof LANGS)[number];

@@ -30,10 +30,17 @@ In review: Stage v6, the Agent Edu Suite (`/edu`, `/edu/desk`, `/edu/quests`,
 stack without login and with `crmService.publicWrites: false`, like `orion`
 today, shows the pages read-only.
 
-In review: live voice on `/edu/desk` (`web/src/edu/voice.ts`, `live.tsx`).
+In review: live voice on `/edu/desk` (`web/src/lib/voice.ts`, `web/src/edu/live.tsx`).
 Text-Sim stays the default. A live call passes the FinOps gate of
 `/api/v1/voice/signed-url`; it has not been tried against the real ElevenLabs
 agent yet, because that costs credits.
+
+In review: caller identity and live audio on `/voice` (`web/src/voice/`). "Call
+as…" picks a CRM customer and shows a private cheat-sheet; Customer 360 opens
+only after the verification. Live voice uses the same client as `/edu/desk` and
+has not been tried against the real ElevenLabs agents yet. In a live call the
+page learns of the verification from the CRM event stream, so the agents need
+the MCP server; after a transfer the transcript still names the first agent.
 
 In review: Agent Edu Suite v2 (`/edu/workspace`, `/edu/transcripts`,
 `/edu/board`, `/edu/wbt/{pack}/{wbt}`; `internal/app/crm/mod_edu_v2.go`).

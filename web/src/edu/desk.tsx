@@ -31,7 +31,7 @@ import { callerBrief, type Line, type Mode, ModeSwitch, settles, VoiceBar } from
 import { ModulePlayer } from "./module.tsx";
 import { ImpatienceOption, SilenceMeter, useImpatience, useSilence } from "./silence.tsx";
 import { Bar, Chip, type Ctx, Failure, LEVEL_LABEL, messageOf, Panel, Rewards, TEMPER_LABEL } from "./ui.tsx";
-import { type EndReason, ElevenLabsVoiceClient, VoiceError, type VoiceStatus } from "./voice.ts";
+import { type EndReason, ElevenLabsVoiceClient, VoiceError, type VoiceStatus } from "../lib/voice.ts";
 
 const LANG_LABEL: Record<Lang, string> = { de: "DE · Deutsch", fr: "FR · Français", it: "IT · Italiano", en: "EN · English" };
 
@@ -536,7 +536,8 @@ function Call(props: ModeProps & ImpatienceProps & {
       authorize: eduApi.voice,
       ...callerBrief(pack, scenario, now.current.session, now.current.lines),
       onStatus: (status) => client.current === next && setVoice(status),
-      onTranscript: (speaker, text) => {
+      onTranscript: (who, text) => {
+        const speaker = who === "ai" ? "caller" : "agent";
         // A turn without a word, "...", is silence.
         if (speaker === "agent" && !/[\p{L}\p{N}]/u.test(text)) return;
         const line = unspoken.current;

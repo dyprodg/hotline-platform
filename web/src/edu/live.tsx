@@ -2,7 +2,7 @@
 // voice agent, the rule that turns speech into graded steps, and the controls.
 import { type Lang, type Pack, type PracticeSession, type Scenario, tx } from "./api.ts";
 import { LEVEL_LABEL, TEMPER_LABEL } from "./ui.tsx";
-import type { VoiceStatus } from "./voice.ts";
+import type { VoiceStatus } from "../lib/voice.ts";
 
 export type Mode = "text" | "live";
 
