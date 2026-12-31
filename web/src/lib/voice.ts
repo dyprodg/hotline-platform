@@ -1,9 +1,10 @@
 // Speaks with an ElevenLabs agent over its conversation WebSocket: microphone
 // up (mono PCM16, base64), voice of the agent down, transcripts on the side.
 //
-// The agent plays the customer, the person at the browser is the service
-// agent. ElevenLabs calls its side "agent"; the events here are named after
-// the roles in the call: "caller" is the AI, "agent" is the learner.
+// Two pages use it with swapped roles: on /edu/desk the AI plays the customer
+// and the person is the service agent, on /voice the AI is the service agent
+// and the person is the customer. So the events here only say "ai" (the side
+// ElevenLabs calls "agent") and "human" (the person at the browser).
 //
 // A ScriptProcessorNode reads the microphone. An AudioWorklet would need a
 // module of its own; this one needs nothing the content security policy has
@@ -16,7 +17,7 @@ const MIC_FRAMES = 4096;
 const CONNECT_MS = 15_000;
 /** The agent speaks up after 8 s of silence; a call on hold stays below that. */
 const HOLD_MS = 5_000;
-/** Loudness (RMS) from which the learner counts as speaking. */
+/** Loudness (RMS) from which the person counts as speaking. */
 const VOICE_LEVEL = 0.015;
 /** Unsent bytes from which microphone chunks are dropped instead of queued. */
 const MAX_BUFFERED = 256 * 1024;
@@ -87,9 +88,9 @@ export interface VoiceStatus {
   phase: "connecting" | "live";
   muted: boolean;
   paused: boolean;
-  /** The caller can be heard. */
+  /** The AI can be heard. */
   speaking: boolean;
-  /** The microphone picks up the learner. */
+  /** The microphone picks up the person. */
   hearing: boolean;
 }
 
@@ -101,11 +102,11 @@ export interface VoiceOptions {
   authorize: () => Promise<VoiceGrant>;
   /** Variables of the agent's prompt. */
   variables: Record<string, string>;
-  /** Briefing sent right after them. */
-  context: string;
+  /** Briefing sent right after them; without one the agent gets none. */
+  context?: string;
   onStatus?: (status: VoiceStatus) => void;
-  onTranscript?: (who: "caller" | "agent", text: string) => void;
-  /** The caller was interrupted; this is what could be heard of the last line. */
+  onTranscript?: (who: "ai" | "human", text: string) => void;
+  /** The AI was interrupted; this is what could be heard of the last line. */
   onCorrection?: (text: string) => void;
   onEnd?: (reason: EndReason, whilePaused: boolean) => void;
 }
@@ -161,7 +162,7 @@ export class ElevenLabsVoiceClient {
   private readonly playing = new Set<AudioBufferSourceNode>();
   /** When the audio that is queued so far ends, on the clock of the context. */
   private playUntil = 0;
-  /** Audio of events before this one was cut off by the learner. */
+  /** Audio of events before this one was cut off by the person. */
   private interruptedAt = 0;
   private lastEvent = 0;
   /** On hold only the reply that was already running is kept. */
@@ -215,7 +216,7 @@ export class ElevenLabsVoiceClient {
     }
   }
 
-  /** Stops sending the microphone; the caller can still be heard. */
+  /** Stops sending the microphone; the AI can still be heard. */
   setMuted(muted: boolean): void {
     this.report({ muted });
     this.gateMic();
@@ -236,12 +237,12 @@ export class ElevenLabsVoiceClient {
     }
   }
 
-  /** Tells the caller something without taking a turn. */
+  /** Tells the AI something without taking a turn. */
   sendContext(text: string): void {
     this.send({ type: "contextual_update", text });
   }
 
-  /** Says something in writing; the caller answers as to speech. */
+  /** Says something in writing; the AI answers as to speech. */
   sendText(text: string): void {
     this.send({ type: "user_message", text });
   }
@@ -302,7 +303,7 @@ export class ElevenLabsVoiceClient {
       this.abort = fail;
       socket.onopen = () => {
         this.send({ type: "conversation_initiation_client_data", dynamic_variables: this.options.variables });
-        this.sendContext(this.options.context);
+        if (this.options.context) this.sendContext(this.options.context);
       };
       socket.onerror = () => {}; // a close always follows
       socket.onclose = () => (this.abort ? fail() : this.hungUp());
@@ -345,13 +346,13 @@ export class ElevenLabsVoiceClient {
         break;
       case "user_transcript": {
         const text = message.user_transcription_event?.user_transcript?.trim();
-        if (text) this.options.onTranscript?.("agent", text);
+        if (text) this.options.onTranscript?.("human", text);
         break;
       }
       case "agent_response": {
         const event = message.agent_response_event;
         const text = event?.agent_response?.trim();
-        if (text && this.wanted(event?.event_id)) this.options.onTranscript?.("caller", text);
+        if (text && this.wanted(event?.event_id)) this.options.onTranscript?.("ai", text);
         break;
       }
       case "agent_response_correction": {
@@ -362,7 +363,7 @@ export class ElevenLabsVoiceClient {
     }
   }
 
-  /** Neither cut off by the learner nor said into a call on hold. */
+  /** Neither cut off by the person nor said into a call on hold. */
   private wanted(event: number | undefined): boolean {
     if (event === undefined) return !this.status.paused;
     if (event < this.interruptedAt || event > this.holdAfter) return false;

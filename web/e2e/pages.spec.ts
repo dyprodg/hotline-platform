@@ -66,6 +66,16 @@ const PAGES: PageCase[] = [
     },
   },
   {
+    path: "/voice",
+    heading: "Live AI Voice Studio",
+    ready: (page) => expect(page.getByTestId("voice-cheat-sheet")).toContainText("6900"),
+    open: async (page) => {
+      await page.getByRole("button", { name: "Start Live Call" }).click();
+      await page.getByRole("button", { name: "Send opening line" }).click();
+      await expect(page.getByTestId("voice-transcript")).toContainText("your date of birth");
+    },
+  },
+  {
     path: "/report",
     heading: "Report",
     ready: (page) => expect(page.getByTestId("offered")).toHaveText(/\d/),

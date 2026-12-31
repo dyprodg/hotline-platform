@@ -233,5 +233,9 @@ func TestCRMProxyBlocksInternalVoiceRoutesAndServesWaveDPages(t *testing.T) {
 		if !strings.Contains(rec.Header().Get("Content-Security-Policy"), "wss://api.elevenlabs.io") {
 			t.Errorf("page %s missing wss://api.elevenlabs.io in CSP", page)
 		}
+		// Live voice on /voice needs the microphone.
+		if got := rec.Header().Get("Permissions-Policy"); !strings.Contains(got, "microphone=(self)") {
+			t.Errorf("page %s: Permissions-Policy = %q", page, got)
+		}
 	}
 }

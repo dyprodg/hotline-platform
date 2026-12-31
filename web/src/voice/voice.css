@@ -55,15 +55,123 @@
 .voice-start-btn {
   border-color: var(--good);
   background: var(--good);
-  color: #ffffff;
+  color: var(--page);
   font-weight: 600;
 }
 
 .voice-end-btn {
   border-color: var(--accent-ink);
-  background: var(--accent);
-  color: #ffffff;
+  background: var(--accent-ink);
+  color: var(--page);
   font-weight: 600;
+}
+
+.voice-agent-btn:disabled {
+  cursor: not-allowed;
+}
+
+.voice-caller-pick {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.voice-caller-pick select {
+  max-width: 100%;
+  min-height: 2.35rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: inherit;
+}
+
+/* Who can be heard in a live call */
+.voice-live {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  min-height: 3.25rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  --voice-tone: var(--line-strong);
+}
+
+.voice-live > i {
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 50%;
+  background: var(--voice-tone);
+}
+
+.voice-live > button {
+  margin-left: auto;
+}
+
+.voice-live:is([data-state="listening"], [data-state="hearing"]) {
+  --voice-tone: var(--good);
+}
+
+.voice-live[data-state="speaking"] {
+  --voice-tone: var(--answered);
+}
+
+.voice-live[data-state="muted"] {
+  --voice-tone: var(--accent);
+}
+
+.voice-live:is([data-state="connecting"], [data-state="speaking"], [data-state="hearing"]) > i {
+  animation: voice-pulse 1.2s ease-out infinite;
+}
+
+@keyframes voice-pulse {
+  from {
+    outline: 0 solid var(--voice-tone);
+  }
+  to {
+    outline: 0.75rem solid transparent;
+  }
+}
+
+/* Caller Cheat-Sheet: a private note, so it looks unlike the CRM panels. */
+.voice-sheet {
+  padding: 0.875rem 1rem;
+  border: 2px dashed var(--line-strong);
+  background: var(--page);
+}
+
+.voice-sheet-head {
+  margin-bottom: 0.75rem;
+}
+
+.voice-sheet-head p {
+  margin: 0.25rem 0 0;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+.voice-sheet ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.voice-sheet-key dd {
+  font-size: 1.125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-sheet .actions {
+  align-items: center;
+  margin: 0;
 }
 
 /* Audio Level Equalizer */
@@ -400,5 +508,9 @@
   .voice-eq-live .voice-eq-bar {
     animation: none;
     height: 0.85rem;
+  }
+
+  .voice-live > i {
+    animation: none !important;
   }
 }

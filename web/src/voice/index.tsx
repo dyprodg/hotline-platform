@@ -1,9 +1,9 @@
 // /voice — Live AI Voice Studio.
 // Call Nina Berg (Voice AI L1) and observe real-time warm handoffs to
-// Alexander (Voice AI L2) in either Zero-Cost Interactive Simulator Mode OR
-// ElevenLabs Live WebRTC/WebSocket when configured and permitted by the FinOps
-// hard budget circuit breaker.
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+// Alexander (Voice AI L2), typed against the zero-cost simulator or spoken over
+// the ElevenLabs WebSocket when the FinOps circuit breaker permits it. Every
+// refusal (budget, microphone, ElevenLabs) falls back to the simulator.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import {
   arena,
@@ -15,8 +15,11 @@ import {
 } from "../api/arena.ts";
 import { crm, type CRMEvent, type CustomerOverview } from "../api/crm.ts";
 import { formatCHF, formatCount } from "../format.ts";
+import { type EndReason, ElevenLabsVoiceClient, VoiceError, type VoiceStatus } from "../lib/voice.ts";
 import { follow } from "../nav.ts";
 import { Chip, ErrorNote, humanize, Icon, PageHead, toneOf, TraceTable } from "../workspace/ui.tsx";
+import { CallerPicker, CheatSheet, useCaller } from "./caller.tsx";
+import { LiveBar, type Mode, ModeSwitch } from "./controls.tsx";
 import "./voice.css";
 
 interface TranscriptEntry {
@@ -37,16 +40,16 @@ interface ToolEntry extends VoiceToolCall {
   agent: VoiceAgentLevel;
 }
 
-const QUICK_PROMPTS = [
-  "Hi, I'm Luca Beispiel from Lugano, my router and TV keep dropping",
-  "My postcode is 6900 and birth date 1985-10-04",
-  "I'm Muster Schreinerei GmbH, you double-billed me CHF 180!",
-  "Postcode 1700, birth date 1968-06-15",
-  "Hi, I'm Anna Muster (3011, 1984-03-12), my bill has CHF 23.50 roaming charges",
-  "Yes, please confirm that change now",
-  "I'm Nora Steiner (6003, 1990-12-19) — can I upgrade to Kombi Trio?",
-  "Alexander, can you approve the pending L2 case?",
-] as const;
+const SPEAKER = { l1: "Nina Berg · Voice AI L1", l2: "Alexander · Voice AI L2" } as const;
+
+const END_NOTE: Record<EndReason, string> = {
+  remote: "The voice AI has ended the call.",
+  limit: "The call has reached the longest duration the voice budget pays for.",
+  mic: "The microphone was disconnected, so the call has ended.",
+};
+
+/** CRM events after which the data of the verified customer looks different. */
+const CHANGES_CUSTOMER = /^(device\.action|change\.|case\.|contract\.|invoice\.)/;
 
 interface SpeechRecLike {
   lang: string;
@@ -77,10 +80,16 @@ function computeSimulatedMicroCHF(durationSecs: number, silenceSecs: number, inT
 
 export function Page() {
   const [agentLevel, setAgentLevel] = useState<VoiceAgentLevel>("l1");
-  const [callActive, setCallActive] = useState(false);
+  const [mode, setMode] = useState<Mode>("text");
+  const [phase, setPhase] = useState<"idle" | "connecting" | "active">("idle");
+  /** How the current or last call was held; the switch may have moved since. */
+  const [live, setLive] = useState(false);
+  const callActive = phase === "active";
+  const caller = useCaller();
   const [sessionId, setSessionId] = useState("");
   const [signedInfo, setSignedInfo] = useState<SignedURLResponse | null>(null);
-  const [wsState, setWsState] = useState<"idle" | "connecting" | "open" | "closed">("idle");
+  const [voice, setVoice] = useState<VoiceStatus | null>(null);
+  const [notice, setNotice] = useState("");
 
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
   const [tools, setTools] = useState<ToolEntry[]>([]);
@@ -88,6 +97,7 @@ export function Page() {
 
   const [customerId, setCustomerId] = useState("");
   const [verificationId, setVerificationId] = useState("");
+  const [verified, setVerified] = useState(false);
   const [overview, setOverview] = useState<CustomerOverview | null>(null);
 
   const [input, setInput] = useState("");
@@ -102,7 +112,10 @@ export function Page() {
   const [outTokens, setOutTokens] = useState(0);
   const lastActivityRef = useRef<number>(Date.now());
   const nextIdRef = useRef(1);
-  const wsRef = useRef<WebSocket | null>(null);
+  const clientRef = useRef<ElevenLabsVoiceClient | null>(null);
+  /** The running call; answers that belong to an earlier one are dropped. */
+  const callRef = useRef("");
+  const transcriptRef = useRef<HTMLOListElement>(null);
   const speechRecRef = useRef<SpeechRecLike | null>(null);
 
   const [listening, setListening] = useState(false);
@@ -119,6 +132,7 @@ export function Page() {
         const ev = JSON.parse((message as MessageEvent<string>).data) as CRMEvent;
         if (typeof ev.edge !== "string") return;
         setSseEvents((prev) => [ev, ...prev].slice(0, 18));
+        onEventRef.current(ev);
       } catch {
         // Ignore malformed SSE payload.
       }
@@ -131,6 +145,7 @@ export function Page() {
     if (!callActive) return;
     const timer = setInterval(() => {
       setElapsedSecs((s) => s + 1);
+      if (soundRef.current) lastActivityRef.current = Date.now();
       if (Date.now() - lastActivityRef.current > 3000) {
         setSilenceSecs((s) => s + 1);
       }
@@ -138,22 +153,56 @@ export function Page() {
     return () => clearInterval(timer);
   }, [callActive]);
 
-  // Cleanup live WebSocket on unmount.
-  useEffect(() => {
-    return () => {
-      wsRef.current?.close();
-    };
-  }, []);
+  /** Releases microphone, socket and audio of a live call, and the browser's own speech. */
+  const release = () => {
+    const client = clientRef.current;
+    clientRef.current = null;
+    client?.disconnect();
+    speechRecRef.current?.stop();
+    if (ttsSupported) window.speechSynthesis.cancel();
+  };
+  // A layout effect, so that leaving the page silences the microphone at once.
+  useLayoutEffect(
+    () => () => {
+      callRef.current = "";
+      release();
+    },
+    [],
+  );
+
+  // The newest line stays in view.
+  useLayoutEffect(() => {
+    const list = transcriptRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [transcript]);
 
   const refreshCustomer360 = async (cid: string) => {
-    if (!cid) return;
+    const call = callRef.current;
     try {
       const ov = await crm.customer(cid);
-      setOverview(ov);
+      if (callRef.current === call) setOverview(ov);
     } catch {
       // Customer 360 refresh is best-effort.
     }
   };
+
+  // In a live call the tools run between ElevenLabs and the CRM. This page
+  // learns from the event stream that the voice AI has verified the caller.
+  // The stream carries every call, so with a chosen identity only that counts.
+  const onEventRef = useRef<(ev: CRMEvent) => void>(() => {});
+  onEventRef.current = (ev) => {
+    if (!clientRef.current || !ev.customer_id) return;
+    if (ev.kind === "identity.verified") {
+      if (ev.severity === "anomaly" || !ev.actor.startsWith("ai-voice") || (caller.callerId && ev.customer_id !== caller.callerId)) return;
+      setCustomerId(ev.customer_id);
+      setVerified(true);
+      void refreshCustomer360(ev.customer_id);
+    } else if (verified && ev.customer_id === customerId && CHANGES_CUSTOMER.test(ev.kind)) {
+      void refreshCustomer360(ev.customer_id);
+    }
+  };
+  const soundRef = useRef(false);
+  soundRef.current = voice !== null && (voice.speaking || voice.hearing);
 
   const speak = (text: string) => {
     if (!ttsEnabled || !ttsSupported) return;
@@ -165,99 +214,114 @@ export function Page() {
     }
   };
 
-  const startCall = async () => {
-    setBusy(true);
-    setError(null);
-    setBookedCallId(null);
+  const addLine = (role: TranscriptEntry["role"], text: string): number => {
+    const id = nextIdRef.current++;
+    lastActivityRef.current = Date.now();
+    const speaker = role === "caller" ? "Caller (You)" : SPEAKER[role];
+    setTranscript((prev) => [...prev, { id, kind: "message", role, speaker, text }]);
+    return id;
+  };
+
+  const startCall = () => {
     const sid = `voice-${Date.now().toString(36)}`;
+    callRef.current = sid;
     setSessionId(sid);
+    setError(null);
+    setNotice("");
+    setBookedCallId(null);
+    setSignedInfo(null);
     setTranscript([]);
     setTools([]);
     setCustomerId("");
     setVerificationId("");
+    setVerified(false);
     setOverview(null);
     setElapsedSecs(0);
     setSilenceSecs(0);
     setInTokens(0);
     setOutTokens(0);
+    if (mode === "live") void startLive();
+    else startSim();
+  };
+
+  /** Never asks for a signed URL: that would use up a live call of the budget. */
+  const startSim = () => {
     lastActivityRef.current = Date.now();
+    setLive(false);
+    setPhase("active");
+    const greetingText =
+      agentLevel === "l2"
+        ? "Grüezi, Alexander from HelvetiaTel Voice AI Level 2 speaking. How can I assist with your escalated case?"
+        : "Grüezi, Nina Berg from HelvetiaTel Voice AI (L1). How can I help you today? Tell me your name or customer ID and what happened.";
+    setTranscript([
+      {
+        id: nextIdRef.current++,
+        kind: "message",
+        role: agentLevel,
+        speaker: SPEAKER[agentLevel],
+        text: greetingText,
+        latencyMS: 185,
+        inputTokens: 650,
+        outputTokens: 32,
+        turnMicroCHF: computeSimulatedMicroCHF(3, 0, 650, 32),
+      },
+    ]);
+    setInTokens(650);
+    setOutTokens(32);
+    speak(greetingText);
+  };
 
+  const startLive = async () => {
+    setLive(true);
+    setPhase("connecting");
+    const client: ElevenLabsVoiceClient = new ElevenLabsVoiceClient({
+      authorize: async () => {
+        const info = await arena.signedURL(agentLevel);
+        if (clientRef.current === client) setSignedInfo(info);
+        return info;
+      },
+      // No briefing: who is calling is for Nina to find out.
+      variables: {},
+      onStatus: (status) => clientRef.current === client && setVoice(status),
+      onTranscript: (who, text) => void addLine(who === "ai" ? agentLevel : "caller", text),
+      onCorrection: (text) =>
+        setTranscript((prev) => {
+          const at = prev.findLastIndex((line) => line.role !== "caller");
+          return at < 0 ? prev : prev.with(at, { ...prev[at]!, text });
+        }),
+      onEnd: (reason) => {
+        hangUp();
+        setNotice(END_NOTE[reason]);
+      },
+    });
+    clientRef.current = client;
     try {
-      const info = await arena.signedURL(agentLevel);
-      setSignedInfo(info);
-      setCallActive(true);
-
-      const greetingSpeaker = agentLevel === "l2" ? "Alexander · Voice AI L2" : "Nina Berg · Voice AI L1";
-      const greetingText =
-        agentLevel === "l2"
-          ? "Grüezi, Alexander from HelvetiaTel Voice AI Level 2 speaking. How can I assist with your escalated case?"
-          : "Grüezi, Nina Berg from HelvetiaTel Voice AI (L1). How can I help you today? Tell me your name or customer ID and what happened.";
-
-      setTranscript([
-        {
-          id: nextIdRef.current++,
-          kind: "message",
-          role: agentLevel,
-          speaker: greetingSpeaker,
-          text: greetingText,
-          latencyMS: 185,
-          inputTokens: 650,
-          outputTokens: 32,
-          turnMicroCHF: computeSimulatedMicroCHF(3, 0, 650, 32),
-        },
-      ]);
-      setInTokens(650);
-      setOutTokens(32);
-      speak(greetingText);
-
-      // Connect live ElevenLabs WebSocket only when signed_url is genuinely authorized & returned.
-      if (info.mode === "live_elevenlabs" && info.signed_url && typeof WebSocket !== "undefined") {
-        setWsState("connecting");
-        try {
-          const ws = new WebSocket(info.signed_url);
-          wsRef.current = ws;
-          ws.onopen = () => setWsState("open");
-          ws.onclose = () => setWsState("closed");
-          ws.onerror = () => setWsState("closed");
-          ws.onmessage = (ev) => {
-            try {
-              const payload = JSON.parse(String(ev.data)) as Record<string, unknown>;
-              const agentResp = payload["agent_response_event"] as { agent_response?: string } | undefined;
-              if (agentResp?.agent_response) {
-                setTranscript((prev) => [
-                  ...prev,
-                  {
-                    id: nextIdRef.current++,
-                    kind: "message",
-                    role: agentLevel,
-                    speaker: greetingSpeaker,
-                    text: agentResp.agent_response ?? "",
-                  },
-                ]);
-              }
-            } catch {
-              // Ignore non-JSON frames.
-            }
-          };
-        } catch {
-          setWsState("closed");
-        }
-      }
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(false);
+      await client.connect();
+      if (clientRef.current !== client) return;
+      lastActivityRef.current = Date.now();
+      setPhase("active");
+    } catch (err) {
+      if (clientRef.current !== client) return; // hung up while connecting
+      clientRef.current = null;
+      setVoice(null);
+      setMode("text");
+      setNotice(`${err instanceof VoiceError ? err.message : "The voice call cannot be opened."} The call goes on in Text / Sim (0 CHF).`);
+      startSim();
     }
   };
 
+  const hangUp = () => {
+    release();
+    callRef.current = "";
+    setVoice(null);
+    setPhase("idle");
+  };
+
   const endCall = async () => {
-    wsRef.current?.close();
-    wsRef.current = null;
-    setWsState("idle");
-    setCallActive(false);
+    hangUp();
 
     // Record simulated session telemetry into /finops (NEVER touches live CHF budget cap!).
-    if (signedInfo?.mode !== "live_elevenlabs" && sessionId) {
+    if (!live && sessionId) {
       try {
         const booked = await arena.recordSimulatedCall({
           conversation_id: sessionId,
@@ -280,21 +344,17 @@ export function Page() {
   const sendTurn = async (textOverride?: string) => {
     const message = (textOverride ?? input).trim();
     if (!message || !callActive) return;
-    lastActivityRef.current = Date.now();
-    setBusy(true);
-    setError(null);
-
-    const turnId = nextIdRef.current++;
-    setTranscript((prev) => [
-      ...prev,
-      { id: turnId, kind: "message", role: "caller", speaker: "Caller (You)", text: message },
-    ]);
+    const turnId = addLine("caller", message);
     if (textOverride === undefined) setInput("");
 
-    // If connected to live ElevenLabs WebSocket, send user_message over socket too.
-    if (signedInfo?.mode === "live_elevenlabs" && wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ type: "user_message", text: message }));
+    // The real Nina answers; the simulator would run the same tools twice.
+    if (clientRef.current) {
+      clientRef.current.sendText(message);
+      return;
     }
+    const call = callRef.current;
+    setBusy(true);
+    setError(null);
 
     try {
       const resp = await arena.simulateVoiceTurn({
@@ -304,6 +364,7 @@ export function Page() {
         ...(verificationId ? { verification_id: verificationId } : {}),
         message,
       });
+      if (callRef.current !== call) return;
 
       const nextEntries: TranscriptEntry[] = [];
       const turnMicro = computeSimulatedMicroCHF(6, 0, resp.input_tokens, resp.output_tokens);
@@ -348,11 +409,13 @@ export function Page() {
       const nextCustomer = resp.detected_customer_id ?? customerId;
       if (resp.detected_customer_id) setCustomerId(resp.detected_customer_id);
       if (resp.verification_id) setVerificationId(resp.verification_id);
-      if (nextCustomer) {
+      // Naming a customer is not enough: the data opens once they are verified.
+      if (resp.verification_id && nextCustomer) {
+        setVerified(true);
         await refreshCustomer360(nextCustomer);
       }
     } catch (e) {
-      setError(e);
+      if (callRef.current === call) setError(e);
     } finally {
       setBusy(false);
     }
@@ -381,8 +444,12 @@ export function Page() {
 
   const totalTokens = inTokens + outTokens;
   const simEquivMicro = computeSimulatedMicroCHF(elapsedSecs, silenceSecs, inTokens, outTokens);
-  const isLive = signedInfo?.mode === "live_elevenlabs";
-  const actualCostLabel = isLive ? formatMicroCHF(simEquivMicro) : `CHF 0.000 (sim eq. ${formatMicroCHF(simEquivMicro)})`;
+  const actualCostLabel = live ? `≈ ${formatMicroCHF(simEquivMicro)} (estimate)` : `CHF 0.000 (sim eq. ${formatMicroCHF(simEquivMicro)})`;
+
+  const { script } = caller;
+  const prompts = script ? [script.opening, ...(script.verification ? [script.verification] : []), ...script.followUps] : [];
+  const sounding = live ? soundRef.current : callActive;
+  const blocked = signedInfo?.allowed === false;
 
   return (
     <div class="voice-shell" data-testid="voice-studio">
@@ -402,6 +469,7 @@ export function Page() {
               type="button"
               class="voice-agent-btn"
               aria-pressed={agentLevel === "l1"}
+              disabled={live && phase !== "idle"}
               onClick={() => setAgentLevel("l1")}
             >
               Nina Berg · Voice AI L1
@@ -410,26 +478,31 @@ export function Page() {
               type="button"
               class="voice-agent-btn"
               aria-pressed={agentLevel === "l2"}
+              disabled={live && phase !== "idle"}
               onClick={() => setAgentLevel("l2")}
             >
               Alexander · Voice AI L2
             </button>
           </div>
 
-          {!callActive ? (
-            <button type="button" class="button voice-start-btn" disabled={busy} onClick={() => void startCall()}>
+          <ModeSwitch mode={mode} onMode={setMode} disabled={phase !== "idle"} />
+
+          <CallerPicker choice={caller} disabled={phase !== "idle"} />
+
+          {phase === "idle" ? (
+            <button type="button" class="button voice-start-btn" disabled={busy} onClick={startCall}>
               <Icon name="phone" size={18} /> Start Live Call
             </button>
           ) : (
             <button type="button" class="button voice-end-btn" onClick={() => void endCall()}>
-              End Call & Log FinOps
+              {live ? "Hang Up" : "End Call & Log FinOps"}
             </button>
           )}
 
           <div
-            class={`voice-eq${callActive ? " voice-eq-live" : ""}`}
+            class={`voice-eq${sounding ? " voice-eq-live" : ""}`}
             role="img"
-            aria-label={callActive ? "Audio stream active" : "Audio idle"}
+            aria-label={sounding ? "Audio stream active" : "Audio idle"}
           >
             <span class="voice-eq-bar" />
             <span class="voice-eq-bar" />
@@ -442,26 +515,26 @@ export function Page() {
         {/* Real-Time Header Cost Ticker */}
         <div class="voice-ticker" role="status" aria-label="Live call cost ticker" data-testid="voice-cost-ticker">
           <span class="voice-ticker-primary">{actualCostLabel}</span>
-          <span>· {formatCount(totalTokens)} tok</span>
+          {!live && <span>· {formatCount(totalTokens)} tok</span>}
           <span>· {formatClock(elapsedSecs)}</span>
           <span>· {silenceSecs}s silence (-95%)</span>
         </div>
       </div>
 
+      {voice && <LiveBar status={voice} agent={SPEAKER[agentLevel]} onMute={(muted) => clientRef.current?.setMuted(muted)} />}
+
       {/* Mode / Circuit Breaker Status Banner */}
-      {signedInfo && (
+      {(phase !== "idle" || notice) && (
         <div
-          class={`voice-mode-banner${isLive ? " voice-mode-live" : !signedInfo.allowed ? " voice-mode-tripped" : ""}`}
+          class={`voice-mode-banner${blocked ? " voice-mode-tripped" : live ? " voice-mode-live" : ""}`}
           role="status"
           data-testid="voice-mode-banner"
         >
           <span>
-            <Chip tone={isLive ? "good" : signedInfo.allowed ? "good" : "warn"}>
-              {isLive ? "ElevenLabs Live WebRTC" : "Zero-Cost Interactive Simulator"}
-            </Chip>{" "}
-            {signedInfo.reason ?? (isLive ? `WebSocket ${wsState} · max ${signedInfo.max_call_secs ?? 0}s` : "")}
+            <Chip tone={blocked ? "warn" : "good"}>{live ? "ElevenLabs Live Voice" : "Zero-Cost Interactive Simulator"}</Chip>{" "}
+            {notice || (live && signedInfo?.max_call_secs ? `Longest call: ${formatClock(signedInfo.max_call_secs)}` : "")}
           </span>
-          {signedInfo.gate && (
+          {signedInfo?.gate && (
             <span class="muted">
               Budget left today: <strong>{formatCHF(signedInfo.gate.daily_remaining_rappen)}</strong> · Calls remaining:{" "}
               <strong>{signedInfo.gate.live_calls_remaining}</strong>
@@ -481,6 +554,8 @@ export function Page() {
 
       <ErrorNote error={error} />
 
+      <CheatSheet choice={caller} canSend={callActive && !busy} onSend={(text) => void sendTurn(text)} />
+
       {/* 3-Panel Mission Control */}
       <div class="voice-grid">
         {/* Left/Center: Live Turn-by-Turn Transcript */}
@@ -497,7 +572,7 @@ export function Page() {
             <Chip tone={callActive ? "good" : "neutral"}>{callActive ? "Connected" : "Standby"}</Chip>
           </header>
 
-          <ol class="voice-transcript" aria-live="polite" data-testid="voice-transcript">
+          <ol class="voice-transcript" ref={transcriptRef} tabIndex={0} aria-label="Transcript" aria-live="polite" data-testid="voice-transcript">
             {transcript.length === 0 && (
               <li class="empty">
                 No turns yet. Start a call and try one of the caller prompts below to watch Nina L1 verify, run real CRM
@@ -530,7 +605,7 @@ export function Page() {
           <div>
             <p class="muted">Quick Caller Prompts:</p>
             <div class="voice-prompts" aria-label="Quick caller prompts">
-              {QUICK_PROMPTS.map((prompt) => (
+              {prompts.map((prompt) => (
                 <button
                   key={prompt}
                   type="button"
@@ -565,12 +640,12 @@ export function Page() {
               <button type="submit" class="button button-primary button-small" disabled={!callActive || busy || !input.trim()}>
                 Send Utterance
               </button>
-              {speechSupported && (
+              {speechSupported && !(live && callActive) && (
                 <button type="button" class="button button-small" disabled={!callActive} onClick={toggleMic}>
                   {listening ? "Stop Mic" : "Mic Dictation"}
                 </button>
               )}
-              {ttsSupported && (
+              {ttsSupported && !(live && callActive) && (
                 <button
                   type="button"
                   class="button button-small"
@@ -610,8 +685,8 @@ export function Page() {
               </div>
             )}
 
-            <ul class="voice-feed">
-              {tools.length === 0 && <li class="empty">MCP tool calls will appear here as Nina and Alexander query the live CRM.</li>}
+            <ul class="voice-feed" tabIndex={0} aria-label="MCP tool calls">
+              {tools.length === 0 && <li class="empty">{live ? "In a live call the tools run between ElevenLabs and the CRM; their events appear above." : "MCP tool calls will appear here as Nina and Alexander query the live CRM."}</li>}
               {tools.map((tc) => (
                 <li key={tc.id} class="voice-tool-item" data-testid={`voice-tool-${tc.tool}`}>
                   <div class="voice-tool-head">
@@ -649,14 +724,14 @@ export function Page() {
                   {overview ? `${overview.customer.name} · ${overview.customer.id}` : "Waiting for customer identification"}
                 </p>
               </div>
-              <Chip tone={verificationId ? "good" : customerId ? "warn" : "neutral"}>
-                {verificationId ? "Verified" : customerId ? "Identified" : "None"}
+              <Chip tone={verified ? "good" : customerId ? "warn" : "neutral"}>
+                {verified ? "Verified" : customerId ? "Identified" : "None"}
               </Chip>
             </header>
 
             {!overview ? (
               <p class="empty">
-                As soon as Nina identifies or verifies a caller, their live contracts, devices, invoices, and open L2 cases
+                As soon as Nina has verified the caller in the CRM, their live contracts, devices, invoices, and open L2 cases
                 sync here automatically.
               </p>
             ) : (
